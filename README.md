@@ -10,15 +10,15 @@ Here is a list of the new features in this editor:
 ### General
 
 - **Discord RPC**  
-  - Showcase your love for this Editor!! - Thank you [KiwifruitDev](https://github.com/KiwifruitDev)
+  - Showcase your love for this Editor!! - RPC was coded by [KiwifruitDev](https://github.com/KiwifruitDev). Thank you.
 - **Cave Story+ 2026 Support**  
   - Now you can finally use Misery's Magica instead of the [Booster's Lab Fork](https://github.com/Clownacy/boosters-lab-csplus-2026).
 - **Message Previews**
-  - Its a little buggy though but it works!! The colors can even be changed per theme. (thank you [Clay Hanson](https://discord.com/users/198173335866048513), oh and hello [CE2](https://cavestorymultiplayer.com/modding/?changes=1&p=0)!)
+  - Its a little buggy though but it works!! The colors can even be changed per theme. (Thank you [Clay Hanson](https://discord.com/users/198173335866048513), oh and hello [CE2](https://cavestorymultiplayer.com/modding/?changes=1&p=0)!)
 - **No more forced changes to the EXE**
   - A [SDE](https://gitlab.com/jakzie2/csdataeditor) Parity which makes converting .pbms to bmp, removing (c)pixel requirements, & forcing the use of .csmap, are all now optional.
 - **Download Hacks from the [FreewareHacks](https://github.com/CaveStoryModdingCommunity/FreewareHacks) Git**
-  - No hacks are shipped as well. So to get hacks, you must go to `Hackinator` and hit `[Download/Update]` and then click `Download`. Another [SDE](https://gitlab.com/jakzie2/csdataeditor) Parity. thank you [Jakzie](<https://discord.com/users/423873159893090315>)!
+  - No hacks are shipped as well. So to get hacks, you must go to `Hackinator` and hit `[Download/Update]` and then click `Download`. Another [SDE](https://gitlab.com/jakzie2/csdataeditor) Parity. Thank you [Jakzie](<https://discord.com/users/423873159893090315>)!
 - **Other Engines too!!**
   - doukutsu-rs, Cave Story+ 2011/2012, & nxengine-evo / nxengine.  These require loading a `stage.tbl`!
 - **Auto-save**  
