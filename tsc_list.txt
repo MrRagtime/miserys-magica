@@ -37,7 +37,7 @@ $	string
 Tab and newline are token delimeters...
 TSC List revised by Jackalope and Lace
 
-[CE_TSC]	106
+[CE_TSC]	108
 <2MV	1	#-----	CS+ 2P MoVe	Move player to the other player's position. WWW0 - WWW is the number of pixels offset from the player, but default to 1 tile if left at 0. WWW1 - spawn on right side instead of left.
 <2PJ	1	e-----	CS+ 2P Jump	Jump to event W if in 2-player mode.
 <ACH	1	#-----	CS+ ACHievement	Unlock achievement W.
@@ -46,6 +46,7 @@ TSC List revised by Jackalope and Lace
 <AM-	1	a-----	ArMs -	Remove weapon W.
 <AMJ	2	ae----	ArMs Jump	Jump to event X if the PC has weapon W.
 <ANP	3	N#d---	Animate NPc	Give all entities W scriptstate X and direction Y. Used for animation.
+<ARJ	2	#e--	CS+26 Aspect Ratio Jump	Jump to event X if aspect ratio is W (0403 for 4:3, 1610 for 16:10, 1609 for 16:9).
 <BOA	1	#-----	BOss Action	Give map-boss (eg Omega) scriptstate W.
 <BSL	1	N-----	BoSs Life	Start boss fight with entity W. Use 0000 to end the boss fight.
 <CAT	0	------	Clear Auto turbo	Counter of <SAT: disables the instant displaying of text.
@@ -59,6 +60,7 @@ TSC List revised by Jackalope and Lace
 <CPS	0	------	Cut Prop. Sound	Stops the propeller sound.
 <CRE	0	------	CREdits	Rolls credits.
 <CSS	0	------	Cut Stream Sound	Stops the stream sound.
+<DIJ	2	#e--	CS+26 DIfficulty Jump	Jump to event X if any difficulty is W (0 is normal, 1 is easy, 2 is hard).
 <DNA	1	n-----	Delete Npc All	Remove all entities of type W.
 <DNP	1	N-----	Delete NPc	Remove all entities W.
 <ECJ	2	#e----	Event Check Jump	Jump to event X if any entities W exist.
