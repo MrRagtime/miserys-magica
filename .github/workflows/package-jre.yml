@@ -57,63 +57,82 @@ jobs:
 
       - name: Resolve Release Tag
         id: tag
-        shell: bash
+        shell: python
         run: |
-          TAG="${{ github.event.inputs.tag_name || github.event.release.tag_name }}"
-          CLEAN_VER=$(echo "$TAG" | sed -E 's/^v//; s/-.*//')
-          echo "release_tag=$TAG" >> $GITHUB_OUTPUT
-          echo "app_version=$CLEAN_VER" >> $GITHUB_OUTPUT
+          import os, re
+          tag = "${{ github.event.inputs.tag_name }}" or "${{ github.event.release.tag_name }}"
+          clean_ver = re.sub(r'^v', '', tag)
+          clean_ver = re.sub(r'-.*$', '', clean_ver)
+          with open(os.environ['GITHUB_OUTPUT'], 'a') as f:
+              f.write(f"release_tag={tag}\n")
+              f.write(f"app_version={clean_ver}\n")
 
-      - name: Download release zip and extract files
+      - name: Download release zip
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        shell: bash
         run: |
-          mkdir -p temp_zip input launchers
           gh release download "${{ steps.tag.outputs.release_tag }}" --pattern "miserys-magica-*.zip" --dir temp_zip
-          unzip temp_zip/*.zip -d temp_zip/extracted
-          JAR_PATH=$(find temp_zip/extracted -name "Magica.jar" | head -n 1)
-          cp "$JAR_PATH" input/Magica.jar
-          echo "EXTRACT_ROOT=$(dirname "$JAR_PATH")" >> $GITHUB_ENV
 
-      - name: Create launcher property files
-        shell: bash
+      - name: Extract Magica.jar and create launcher properties
+        shell: python
         run: |
-          printf 'arguments="MODE=0" "BITMAPMODE=0"\njava-options=-Dsun.java2d.d3d=false\n' > launchers/classic.properties
-          printf 'arguments="MODE=0" "BITMAPMODE=1"\njava-options=-Dsun.java2d.d3d=false\n' > launchers/classic_png.properties
-          printf 'arguments="MODE=1" "BITMAPMODE=0"\njava-options=-Dsun.java2d.d3d=false\n' > launchers/layers.properties
-          printf 'arguments="MODE=1" "BITMAPMODE=1"\njava-options=-Dsun.java2d.d3d=false\n' > launchers/layers_png.properties
+          import glob, os, shutil, zipfile
+          os.makedirs("input", exist_ok=True)
+          os.makedirs("launchers", exist_ok=True)
+          os.makedirs("temp_zip/extracted", exist_ok=True)
+
+          zips = glob.glob("temp_zip/*.zip")
+          with zipfile.ZipFile(zips[0], 'r') as zf:
+              zf.extractall("temp_zip/extracted")
+
+          jar_path = None
+          for root, _, files in os.walk("temp_zip/extracted"):
+              if "Magica.jar" in files:
+                  jar_path = os.path.join(root, "Magica.jar")
+                  break
+
+          shutil.copy2(jar_path, "input/Magica.jar")
+          with open(os.environ['GITHUB_ENV'], 'a') as f:
+              f.write(f"EXTRACT_ROOT={os.path.dirname(jar_path)}\n")
+
+          modes = {
+              "classic.properties": ('"MODE=0" "BITMAPMODE=0"', "-Dsun.java2d.d3d=false"),
+              "classic_png.properties": ('"MODE=0" "BITMAPMODE=1"', "-Dsun.java2d.d3d=false"),
+              "layers.properties": ('"MODE=1" "BITMAPMODE=0"', "-Dsun.java2d.d3d=false"),
+              "layers_png.properties": ('"MODE=1" "BITMAPMODE=1"', "-Dsun.java2d.d3d=false"),
+          }
+          for filename, (args, opts) in modes.items():
+              with open(os.path.join("launchers", filename), "w", newline="\n") as lf:
+                  lf.write(f"arguments={args}\njava-options={opts}\n")
 
       - name: Run jpackage
         run: |
-          jpackage --type app-image \
-            --name "Miserys Magica" \
-            --input input \
-            --dest dist \
-            --main-jar Magica.jar \
-            --main-class ca.noxid.lab.EditorApp \
-            --icon "${{ matrix.icon }}" \
-            --app-version "${{ steps.tag.outputs.app_version }}" \
-            --add-launcher "Launch Classic=launchers/classic.properties" \
-            --add-launcher "Launch Classic PNG=launchers/classic_png.properties" \
-            --add-launcher "Launch Layers=launchers/layers.properties" \
-            --add-launcher "Launch Layers PNG=launchers/layers_png.properties"
+          jpackage --type app-image --name "Miserys Magica" --input input --dest dist --main-jar Magica.jar --main-class ca.noxid.lab.EditorApp --icon "${{ matrix.icon }}" --app-version "${{ steps.tag.outputs.app_version }}" --add-launcher "Launch Classic=launchers/classic.properties" --add-launcher "Launch Classic PNG=launchers/classic_png.properties" --add-launcher "Launch Layers=launchers/layers.properties" --add-launcher "Launch Layers PNG=launchers/layers_png.properties"
 
       - name: Copy all extra files and folders from release zip
-        shell: bash
+        shell: python
         run: |
-          if [[ "${{ matrix.os_name }}" == macOS-* ]]; then
-            TARGET="dist/Miserys Magica.app/Contents/MacOS"
-            cp -f "$EXTRACT_ROOT/README.md" "$EXTRACT_ROOT/License.txt" "dist/" 2>/dev/null || true
-          else
-            TARGET="dist/Miserys Magica"
-          fi
-          for item in "$EXTRACT_ROOT"/*; do
-            BASE=$(basename "$item")
-            if [ "$BASE" != "Magica.jar" ]; then
-              cp -r "$item" "$TARGET/"
-            fi
-          done
+          import os, shutil
+          extract_root = os.environ["EXTRACT_ROOT"]
+          os_name = "${{ matrix.os_name }}"
+          if os_name.startswith("macOS-"):
+              target = os.path.join("dist", "Miserys Magica.app", "Contents", "MacOS")
+              for doc in ("README.md", "License.txt"):
+                  src_doc = os.path.join(extract_root, doc)
+                  if os.path.exists(src_doc):
+                      shutil.copy2(src_doc, os.path.join("dist", doc))
+          else:
+              target = os.path.join("dist", "Miserys Magica")
+
+          for item in os.listdir(extract_root):
+              if item == "Magica.jar":
+                  continue
+              src = os.path.join(extract_root, item)
+              dst = os.path.join(target, item)
+              if os.path.isdir(src):
+                  shutil.copytree(src, dst, dirs_exist_ok=True)
+              else:
+                  shutil.copy2(src, dst)
 
       - name: Archive Windows bundle
         if: startsWith(matrix.os_name, 'Windows-')
