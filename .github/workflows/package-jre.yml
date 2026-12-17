@@ -47,13 +47,13 @@ jobs:
 
     steps:
       - name: Checkout repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@v5
 
-      - name: Set up JDK 17
-        uses: actions/setup-java@v4
+      - name: Set up JDK 21
+        uses: actions/setup-java@v5
         with:
           distribution: 'temurin'
-          java-version: '17'
+          java-version: '21'
 
       - name: Resolve Release Tag
         id: tag
@@ -115,16 +115,18 @@ jobs:
             fi
           done
 
-      - name: Archive Windows / macOS bundle
-        if: matrix.ext == 'zip'
+      - name: Archive Windows bundle
+        if: startsWith(matrix.os_name, 'Windows-')
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "dist/Miserys Magica" -DestinationPath "Miserys-Magica-${{ steps.tag.outputs.release_tag }}-${{ matrix.os_name }}-JRE.zip" -Force
+
+      - name: Archive macOS bundle
+        if: startsWith(matrix.os_name, 'macOS-')
         shell: bash
         run: |
           cd dist
-          if [[ "${{ matrix.os_name }}" == macOS-* ]]; then
-            zip -r "../Miserys-Magica-${{ steps.tag.outputs.release_tag }}-${{ matrix.os_name }}-JRE.zip" "Miserys Magica.app" README.md License.txt
-          else
-            zip -r "../Miserys-Magica-${{ steps.tag.outputs.release_tag }}-${{ matrix.os_name }}-JRE.zip" "Miserys Magica"
-          fi
+          zip -r "../Miserys-Magica-${{ steps.tag.outputs.release_tag }}-${{ matrix.os_name }}-JRE.zip" "Miserys Magica.app" README.md License.txt
 
       - name: Archive Linux bundle
         if: matrix.ext == 'tar.gz'
