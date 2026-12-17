@@ -29,7 +29,7 @@ jobs:
             icon: packaging/icon.ico
             ext: zip
           - os_name: macOS-ARM64
-            runner: macos-latest
+            runner: macos-15
             icon: packaging/icon.icns
             ext: zip
           - os_name: macOS-Intel
@@ -125,7 +125,7 @@ jobs:
               target = os.path.join("dist", "Miserys Magica")
 
           for item in os.listdir(extract_root):
-              if item == "Magica.jar":
+              if item == "Magica.jar" or item.lower().endswith(".bat"):
                   continue
               src = os.path.join(extract_root, item)
               dst = os.path.join(target, item)
