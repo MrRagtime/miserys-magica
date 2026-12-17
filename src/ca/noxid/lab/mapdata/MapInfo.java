@@ -125,6 +125,14 @@ public class MapInfo implements Changeable {
 		return bgImage;
 	}
 
+	public BufferedImage getExportBackgroundImage() {
+		return bgImage != null ? iMan.getImg(bgImage) : null;
+	}
+
+	public BufferedImage getExportTilesetImage() {
+		return tileset != null ? iMan.getImg(tileset) : null;
+	}
+
 	private File bgWaterImage;
 
 	public File getBGWater() {
@@ -913,6 +921,80 @@ private File getStageDirectory(File directory)
 					gTxtWhi.drawString(inf.getShort2(), rectX + 3, rectY + 2 * tileScale / 3);
 				}
 			} // draw name
+		}
+
+
+		public void drawSpriteForExport(Graphics2D g2d) {
+			if (inf == null) {
+				return;
+			}
+			Rectangle frameRect = inf.getFramerect();
+			BufferedImage srcImg;
+			int tilesetNum = inf.getTileset();
+			if (tilesetNum == 0x15)
+				srcImg = iMan.getImg(npcImage1);
+			else if (tilesetNum == 0x16)
+				srcImg = iMan.getImg(npcImage2);
+			else if (tilesetNum == 0x14)
+				srcImg = iMan.getImg(exeData.getNpcSym());
+			else if (tilesetNum == 0x17)
+				srcImg = iMan.getImg(exeData.getNpcRegu());
+			else if (tilesetNum == 0x2)
+				srcImg = iMan.getImg(tileset);
+			else if (tilesetNum == 0x10)
+				srcImg = iMan.getImg(exeData.getMyCharFile());
+			else if (EditorApp.isCsdhMode() && tilesetNum == 0x18 && exeData.getNpcChar() != null)
+				srcImg = iMan.getImg(exeData.getNpcChar());
+			else if (EditorApp.isCsdhMode() && tilesetNum == 0x19 && exeData.getNpcLord() != null)
+				srcImg = iMan.getImg(exeData.getNpcLord());
+			else if (EditorApp.isCsdhMode() && tilesetNum == 0x1C && exeData.getNpcBllg() != null)
+				srcImg = iMan.getImg(exeData.getNpcBllg());
+			else if (EditorApp.isCsdhMode() && tilesetNum == 0x1D && exeData.getNpcFam() != null)
+				srcImg = iMan.getImg(exeData.getNpcFam());
+			else if (EditorApp.isCsdhMode() && tilesetNum == 0x1F && exeData.getNpcEzr() != null)
+				srcImg = iMan.getImg(exeData.getNpcEzr());
+			else if (tilesetNum == 0x19 && exeData.getAutumnObjectsFile() != null)
+				srcImg = iMan.getImg(exeData.getAutumnObjectsFile());
+			else if (tilesetNum == 0x26 && exeData.getAutumnItemsFile() != null)
+				srcImg = iMan.getImg(exeData.getAutumnItemsFile());
+			else if (tilesetNum == 0x27 && exeData.getAutumnCharactersFile() != null)
+				srcImg = iMan.getImg(exeData.getAutumnCharactersFile());
+			else
+				srcImg = null;
+			if (srcImg == null) {
+				return;
+			}
+			int srcX = frameRect.x;
+			int srcY = frameRect.y;
+			int srcX2 = frameRect.width;
+			int srcY2 = frameRect.height;
+			if (exeData.getConfig().getTileSize() == 16) {
+				srcX /= 2;
+				srcY /= 2;
+				srcX2 /= 2;
+				srcY2 /= 2;
+			}
+			int spriteW = srcX2 - srcX;
+			int spriteH = srcY2 - srcY;
+			int tileSize = exeData.getConfig().getTileSize();
+			int entityRes = exeData.getConfig().getEntityRes();
+			Rectangle offset = inf.getDisplay();
+			int offL = offset.x - tileSize / 2;
+			int offU = offset.y - tileSize / 2;
+			int destX = xTile * entityRes - offL;
+			int destY = yTile * entityRes - offU;
+			int destW = spriteW;
+			int destH = spriteH;
+			destX += (offset.x + offset.width - destW) / 2;
+			destY += (offset.y + offset.height - destH) / 2;
+			g2d.drawImage(
+					srcImg,
+					destX, destY,
+					destX + destW, destY + destH,
+					srcX, srcY,
+					srcX2, srcY2,
+					null
+			);
 		}
 
 		public ByteBuffer toBuf() {

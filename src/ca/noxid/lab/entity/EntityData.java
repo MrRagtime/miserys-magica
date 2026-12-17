@@ -8,6 +8,10 @@ import java.awt.*;
 import java.io.File;
 import java.io.FileNotFoundException;
 import java.util.*;
+import java.io.InputStream;
+import java.io.IOException;
+import java.nio.file.Files;
+import java.util.Scanner;
 
 /*
  * NPC.tbl field order
@@ -25,6 +29,28 @@ import java.util.*;
 public class EntityData  implements Changeable{
 	private String name;
 	public String getName() {return name;}
+
+	public static String[] getDefaultFlagNames() {
+		return new String[] {
+				Messages.getString("EntityData.0"),
+				Messages.getString("EntityData.1"),
+				Messages.getString("EntityData.2"),
+				Messages.getString("EntityData.3"),
+				Messages.getString("EntityData.4"),
+				Messages.getString("EntityData.5"),
+				Messages.getString("EntityData.6"),
+				Messages.getString("EntityData.7"),
+				Messages.getString("EntityData.8"),
+				Messages.getString("EntityData.9"),
+				Messages.getString("EntityData.10"),
+				Messages.getString("EntityData.11"),
+				Messages.getString("EntityData.12"),
+				Messages.getString("EntityData.13"),
+				Messages.getString("EntityData.14"),
+				Messages.getString("EntityData.15")
+		};
+	}
+
 	public void setName(String s) {
 		if (name == null || !name.equals(s)) {
 			name = s;
@@ -230,8 +256,6 @@ public class EntityData  implements Changeable{
 	//key = cat ; list = subcats
 	public Map<String, ArrayList<String>> categories = new HashMap<>();
 	
-	public static final String[] flagNames = initFlagNames();
-	
 	EntityData(int num) {
 		name = "unnamed"; //$NON-NLS-1$
 		shortName1 = "no"; //$NON-NLS-1$
@@ -245,31 +269,45 @@ public class EntityData  implements Changeable{
 		this.tbl_lightColorAlpha = 0xFF;
 		entityNum = num;
 	}
-	
-	private static String[] initFlagNames() {
-		File flagfile = new File("flagnames.txt");
-		String[] retVal;
-		try {
-			Scanner sc = new Scanner(flagfile);
+
+	private static String[] initFlagNames(File dataDir) {
+		File configDir = new File(dataDir, ".miserysmagica");
+		File flagFile = new File(configDir, "flagnames.txt");
+
+		configDir.mkdirs();
+
+		if (!flagFile.exists()) {
+			try (InputStream in = EntityData.class.getResourceAsStream(
+					"/ca/noxid/lab/rsrc/default_flagnames.txt")) {
+				if (in != null) {
+					Files.copy(in, flagFile.toPath());
+				}
+			} catch (IOException e) {
+				e.printStackTrace();
+			}
+		}
+
+		String[] retVal = new String[16];
+
+		try (Scanner sc = new Scanner(flagFile)) {
 			int lines = 0;
-			retVal = new String[16];
-			while (sc.hasNext() && lines < 16) {
-				String line = sc.nextLine();
-				retVal[lines] = line;
+
+			while (sc.hasNextLine() && lines < 16) {
+				retVal[lines] = sc.nextLine();
 				lines++;
 			}
-			sc.close();
 		} catch (FileNotFoundException e) {
-			retVal = new String[] {Messages.getString("EntityData.0"), Messages.getString("EntityData.1"), Messages.getString("EntityData.2"), Messages.getString("EntityData.3"), //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
-					Messages.getString("EntityData.4"), Messages.getString("EntityData.5"), Messages.getString("EntityData.6"), Messages.getString("EntityData.7"), //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
-					Messages.getString("EntityData.8"), Messages.getString("EntityData.9"), Messages.getString("EntityData.10"), Messages.getString("EntityData.11"), //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
-					Messages.getString("EntityData.12"), Messages.getString("EntityData.13"), Messages.getString("EntityData.14"), Messages.getString("EntityData.15") //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
-			};
-			System.err.println("flagnames.txt not found <entitydata.java::initFlagNames()>");
-			
+			retVal = getDefaultFlagNames();
+			System.err.println("flagnames.txt not found <EntityData::initFlagNames()>");
 		}
+
 		return retVal;
 	}
+
+	public static String[] loadFlagNames(File dataDir) {
+		return initFlagNames(dataDir);
+	}
+
 	public EntityData(int num, int dam, int deathSound, int exp, int flags, int hp, int hurt,
 			int size, int tileset, Rectangle display, Rectangle hitbox, int lightColorRed, int lightColorGreen,
 			int lightColorBlue, int lightColorAlpha, int lightRadius, boolean lightDirectional, boolean lightPlayer) {

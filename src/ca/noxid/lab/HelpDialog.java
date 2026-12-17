@@ -18,8 +18,7 @@ import java.io.File;
 import java.io.FileNotFoundException;
 import java.io.IOException;
 import java.net.MalformedURLException;
-import java.net.URI;
-import java.net.URISyntaxException;
+import java.io.InputStream;
 import java.net.URL;
 import java.util.Scanner;
 
@@ -33,6 +32,31 @@ public class HelpDialog extends JFrame implements TreeSelectionListener, Hyperli
 	private static final long serialVersionUID = -638474828863650692L;
 	private DefaultTreeModel tModel;
 	private JEditorPane display;
+
+	static URL getBundledHelpDir() {
+		URL index = ResourceManager.class.getResource("help/index.txt");
+		if (index == null) index = ResourceManager.class.getResource("/rsrc/help/index.txt");
+		if (index == null) {   // Fallback
+			File f = new File(System.getProperty("user.dir"), "src/ca/noxid/lab/rsrc/help/index.txt");
+			if (f.isFile()) {
+				try { index = f.toURI().toURL(); } catch (MalformedURLException e) { }
+			}
+		}
+		if (index == null) return null;
+		String s = index.toString();
+		try {
+			return new URL(s.substring(0, s.length() - "/index.txt".length()));
+		} catch (MalformedURLException e) {
+			return null;
+		}
+	}
+	private static boolean exists(URL u) {
+		try (InputStream in = u.openStream()) {
+			return true;
+		} catch (IOException e) {
+			return false;
+		}
+	}
 	//private static final Color listBG = Color.decode("0x919DA5");
 	//private Vector<URL> resourceVec;
 
@@ -160,12 +184,11 @@ public class HelpDialog extends JFrame implements TreeSelectionListener, Hyperli
 			if (node.isLeaf()) {
 				book = (HelpSubject) nodeInfo;
 				//System.out.println(book.location);
-				File f = new File(book.location.toURI());
-				if (!f.exists())
-					throw new FileNotFoundException(f.getAbsolutePath());
+				if (!exists(book.location))
+					throw new FileNotFoundException(book.location.toString());
 				display.setPage(book.location);
 			}
-		} catch (IOException | URISyntaxException err) {
+		} catch (IOException err) {
 			err.printStackTrace();
 			StrTools.msgBox(Messages.getString("HelpDialog.3") + book.location); //$NON-NLS-1$
 		}
@@ -175,12 +198,11 @@ public class HelpDialog extends JFrame implements TreeSelectionListener, Hyperli
 		if (event.getEventType() == HyperlinkEvent.EventType.ACTIVATED) {
 			try {
 				URL link = event.getURL();
-				File f = new File(link.toURI());
-				if (!f.exists())
-					throw new FileNotFoundException(f.getAbsolutePath());
+				if (!exists(link))
+					throw new FileNotFoundException(String.valueOf(link));
 				display.setPage(link);
 				display.setCursor(null);
-			} catch (IOException | URISyntaxException ioe) {
+			} catch (IOException ioe) {
 				ioe.printStackTrace();
 				StrTools.msgBox(Messages.getString("HelpDialog.4") + event.getURL()); //$NON-NLS-1$
 			}

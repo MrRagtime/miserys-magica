@@ -1,0 +1,15 @@
+name=chill day
+author=:P
+description=I AM A ARCHITECT
+theme=light
+
+panel-color=#83a767
+splash-color=#30203d
+border-color=#505050
+map-outline=#ff00ff
+tsc-tag-color=#0000ff
+tsc-tag-background=#f0f0f0
+
+msgpreview-col=#3D74AB
+msgpreview-background=#5E6173
+msgpreview-border=#9F7E6E

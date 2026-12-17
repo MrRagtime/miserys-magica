@@ -1,0 +1,15 @@
+name=School Blue
+author=Itou
+description=Back to school!
+theme=light
+
+panel-color=#c5ecf3
+splash-color=#c5ecf3
+border-color=#505050
+map-outline=#ff00ff
+tsc-tag-color=#0000ff
+tsc-tag-background=#f0f0f0
+
+msgpreview-col=#A1C4CC
+msgpreview-background=#c5ecf3
+msgpreview-border=#f0f0f0

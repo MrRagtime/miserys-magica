@@ -6,6 +6,9 @@ import com.carrotlord.string.StrTools;
 import java.awt.*;
 import java.io.File;
 import java.io.FileNotFoundException;
+import java.io.IOException;
+import java.io.InputStream;
+import java.nio.file.Files;
 import java.util.Collection;
 import java.util.HashMap;
 import java.util.Map;
@@ -13,7 +16,7 @@ import java.util.Scanner;
 
 public class TypeConfig {
 
-	private static Map<Integer, TypeConfig> linetypeMap = initLinetypes();
+	private static Map<Integer, TypeConfig> linetypeMap = new HashMap<>();
 	public final int id;
 	public final String typeName;
 	public final LINE_MODE linemode;
@@ -31,31 +34,58 @@ public class TypeConfig {
 		}
 	}
 
-	private static Map<Integer, TypeConfig> initLinetypes() {
-		if (EditorApp.EDITOR_MODE != 2) {
-			return new HashMap<>();
-		}
+	private static Map<Integer, TypeConfig> initLinetypes(File dataDir) {
+
 		HashMap<Integer, TypeConfig> rv = new HashMap<>();
 		rv.put(1, new TypeConfig(1, "Solid", "line", "0x0", "0xFF0000"));
-		File lineConfigFile = new File("linetypes.txt");
-		Scanner sc;
-		try {
-			sc = new Scanner(lineConfigFile);
-			while (sc.hasNextLine()) {
-				String[] tokens = sc.nextLine().split("\\s+");
-				try {
-					rv.put(Integer.parseInt(tokens[0]),
-							new TypeConfig(Integer.parseInt(tokens[0]), tokens[1], tokens[2], tokens[3], tokens[4]));
-				} catch (NumberFormatException err) {
-					//whateverrrrrrrrr
+
+		File configDir = new File(dataDir, ".miserysmagica");
+		File lineConfigFile = new File(configDir, "linetypes.txt");
+
+		configDir.mkdirs();
+
+		if (!lineConfigFile.exists()) {
+			try (InputStream in = TypeConfig.class.getResourceAsStream(
+					"/ca/noxid/lab/rsrc/default_linetypes.txt")) {
+				if (in != null) {
+					Files.copy(in, lineConfigFile.toPath());
 				}
+			} catch (IOException e) {
+				e.printStackTrace();
 			}
-			sc.close();
-		} catch (FileNotFoundException e) {
-			StrTools.msgBox("Could not find linetypes.txt");
 		}
 
+		try (Scanner sc = new Scanner(lineConfigFile)) {
+			while (sc.hasNextLine()) {
+				String line = sc.nextLine().trim();
+
+				if (line.isEmpty()) {
+					continue;
+				}
+
+				String[] tokens = line.split("\\s+");
+
+				if (tokens.length < 5) {
+					continue;
+				}
+
+				try {
+					int id = Integer.parseInt(tokens[0]);
+					rv.put(id, new TypeConfig(
+							id, tokens[1], tokens[2], tokens[3], tokens[4]
+					));
+				} catch (NumberFormatException err) {
+				}
+			}
+		} catch (FileNotFoundException e) {
+			System.err.println("Could not find linetypes.txt");
+		}
 		return rv;
+	}
+
+	public static void loadLinetypes(File dataDir) {
+
+		linetypeMap = initLinetypes(dataDir);
 	}
 
 	public static TypeConfig getType(int id) {

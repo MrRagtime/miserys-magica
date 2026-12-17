@@ -10,3 +10,7 @@ map-outline=#ff00ff
 tsc-tag-color=#ff00ff
 tsc-tag-background=#f0f0f0
 panel-outline=a0a0a0
+
+msgpreview-col=#082F46
+msgpreview-background=#a0a0a0
+msgpreview-border=#ffffff

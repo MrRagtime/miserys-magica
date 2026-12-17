@@ -36,6 +36,10 @@ public class MapPane extends BgPanel {
 		return tilePen;
 	}
 
+	public MapInfo getMapInfo() {
+		return dataHolder;
+	}
+
 	protected MapInfo dataHolder;
 
 	protected ResourceManager iMan;
@@ -475,13 +479,29 @@ public class MapPane extends BgPanel {
 		}
 	}
 
+
 	protected void drawBackground(Graphics2D g) {
 		BufferedImage background = iMan.getImg(dataHolder.getBG());
 		int scale = (int) (dataHolder.getConfig().getTileSize() * EditorApp.mapScale);
 		int mapX = dataHolder.getMapX();
 		int mapY = dataHolder.getMapY();
+
+		// Linux Fix
+
+		if (background == null) {
+			g.setColor(Color.BLACK);
+			g.fillRect(0, 0, mapX * scale, mapY * scale);
+			System.err.println(
+					"[MapPane] Could not load background image. Resource ID: "
+							+ dataHolder.getBG()
+			);
+			return;
+		}
 		int bgw = (int) (background.getWidth() * EditorApp.mapScale);
 		int bgh = (int) (background.getHeight() * EditorApp.mapScale);
+		if (bgw <= 0 || bgh <= 0) {
+			return;
+		}
 		Rectangle r = g.getClipBounds();
 		int startX = 0;
 		int startY = 0;
@@ -497,20 +517,19 @@ public class MapPane extends BgPanel {
 			endY = startY + r.height + bgh;
 			if (endY < 2) endY = 2;
 		}
-
 		for (int y = startY; y < endY; y += bgh) {
 			for (int x = startX; x < endX; x += bgw) {
-				g.drawImage(background, x, y,
-						x + bgw,
-						y + bgh,
-						0,
-						0,
+				g.drawImage(
+						background,
+						x, y,
+						x + bgw, y + bgh,
+						0, 0,
 						background.getWidth(),
 						background.getHeight(),
-						this);
+						this
+				);
 			}
 		}
-
 	}
 
 	private void drawMapPhysical(Graphics2D g) {

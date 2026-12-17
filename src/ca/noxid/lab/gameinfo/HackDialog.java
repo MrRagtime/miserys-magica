@@ -1,4 +1,7 @@
 //youaresuchanidiotohmygodpaddingpaddingpadding
+
+// ^^^ what the heck was Noxid on when creating this? (oh right...)
+
 package ca.noxid.lab.gameinfo;
 
 import ca.noxid.lab.EditorApp;
@@ -31,6 +34,17 @@ import java.util.ArrayList;
 import java.util.LinkedList;
 import java.util.List;
 
+import java.net.URL;
+import java.net.HttpURLConnection;
+import java.nio.file.Files;
+import java.nio.file.Path;
+import java.nio.file.StandardCopyOption;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipInputStream;
+import java.io.BufferedInputStream;
+
+
+
 @SuppressWarnings("unused")
 public class HackDialog extends JDialog implements TreeSelectionListener{
 	private static final long serialVersionUID = 8505384969881585066L;
@@ -39,13 +53,13 @@ public class HackDialog extends JDialog implements TreeSelectionListener{
 	private static final String ATTR_LENGTH = "length";
 	private static final String ATTR_OFFSET = "offset";
 	private static final String ATTR_TYPE = "type";
-		private static final String FIELDTYPE_TEXT = "text";
-		private static final String FIELDTYPE_LABEL = "label";
-		private static final String FIELDTYPE_DATA = "data";
-		private static final String FIELDTYPE_FLAG = "flags";
-		private static final String FIELDTYPE_INFO = "info";
-		private static final String FIELDTYPE_CHECK = "check";
-		private static final String FIELDTYPE_IMAGE = "image";
+	private static final String FIELDTYPE_TEXT = "text";
+	private static final String FIELDTYPE_LABEL = "label";
+	private static final String FIELDTYPE_DATA = "data";
+	private static final String FIELDTYPE_FLAG = "flags";
+	private static final String FIELDTYPE_INFO = "info";
+	private static final String FIELDTYPE_CHECK = "check";
+	private static final String FIELDTYPE_IMAGE = "image";
 	private static final String ATTR_NAME = "name";
 	private static final String ATTR_TITLE = "title";
 	private static final String ATTR_COL = "col";
@@ -60,8 +74,11 @@ public class HackDialog extends JDialog implements TreeSelectionListener{
 	private static final String NODE_CHECKBOX = "checkbox";
 	private static final String NODE_CHECKED = "checked";
 	private static final String NODE_UNCHECKED = "unchecked";
-	
-	
+
+	// Cute Colors - Dr. Ragtime
+	private static final Color MANAGER_BG = new Color(63, 63, 63);
+	private static final Color MANAGER_TAB_BG = new Color(48, 48, 48);
+	private static final Color MANAGER_FG = Color.WHITE;
 
 	private CSExe exe;
 	private JPanel hackPanel;
@@ -77,8 +94,145 @@ public class HackDialog extends JDialog implements TreeSelectionListener{
 		}
 		
 	});
-	private static File hackDir = new File("./hacks");
+	private static File hackDir = new File(
+			getJarDirectory(), "hacks"
+	);
 	private ResourceManager iMan;
+
+	private static File getJarDirectory() {
+
+		try {
+			File location = new File(
+					HackDialog.class.getProtectionDomain()
+							.getCodeSource().getLocation().toURI()
+			);
+
+			if (location.isFile()) {
+				return location.getParentFile();
+			}
+
+			return location;
+
+		} catch (Exception e) {
+			e.printStackTrace();
+			return new File(System.getProperty("user.dir"));
+		}
+	}
+
+
+	private void deleteDownloadedHacks() throws IOException {
+
+		File freewareDir = new File(hackDir, "Freeware");
+
+		if (!freewareDir.exists()) {
+			return;
+		}
+
+		try (java.util.stream.Stream<Path> paths =
+					 Files.walk(freewareDir.toPath())) {
+
+			Path[] allPaths = paths
+					.sorted(java.util.Comparator.reverseOrder())
+					.toArray(Path[]::new);
+
+			for (Path path : allPaths) {
+				Files.deleteIfExists(path);
+			}
+		}
+	}
+
+
+	private int downloadHacks() throws IOException {
+
+		String url =
+				"https://github.com/CaveStoryModdingCommunity/" +
+						"FreewareHacks/archive/refs/heads/main.zip";
+
+		String sourceFolder =
+				"XML (BL Hackinator or BPP)/hacks/";
+
+		File freewareDir = new File(hackDir, "Freeware");
+
+		Path destination = freewareDir.toPath()
+				.toAbsolutePath().normalize();
+
+		Files.createDirectories(destination);
+
+		HttpURLConnection connection =
+				(HttpURLConnection) new URL(url).openConnection();
+
+		connection.setConnectTimeout(15000);
+		connection.setReadTimeout(60000);
+		connection.setRequestProperty("User-Agent", "Hackinator");
+
+		int count = 0;
+
+		try {
+			int response = connection.getResponseCode();
+
+			if (response != HttpURLConnection.HTTP_OK) {
+				throw new IOException("GitHub HTTP error: " + response);
+			}
+
+			try (ZipInputStream zip = new ZipInputStream(
+					new BufferedInputStream(connection.getInputStream()))) {
+
+				ZipEntry entry;
+
+				while ((entry = zip.getNextEntry()) != null) {
+
+					String name = entry.getName().replace('\\', '/');
+
+					int index = name.indexOf(sourceFolder);
+
+					if (index < 0 || entry.isDirectory()) {
+						zip.closeEntry();
+						continue;
+					}
+
+					String relative = name.substring(
+							index + sourceFolder.length()
+					);
+
+					if (relative.isEmpty()) {
+						zip.closeEntry();
+						continue;
+					}
+
+					Path output = destination.resolve(relative).normalize();
+
+					if (!output.startsWith(destination)) {
+						zip.closeEntry();
+						continue;
+					}
+
+					Files.createDirectories(output.getParent());
+
+					Files.copy(
+							zip,
+							output,
+							StandardCopyOption.REPLACE_EXISTING
+					);
+
+					count++;
+
+					zip.closeEntry();
+				}
+			}
+
+		} finally {
+			connection.disconnect();
+		}
+
+		if (count == 0) {
+			throw new IOException(
+					"No hack files found. Check the repository folder structure."
+			);
+		}
+
+		return count;
+	}
+
 
 	public HackDialog(Frame aFrame, CSExe exe, ResourceManager iMan) {
 		super(aFrame, true);
@@ -86,7 +240,8 @@ public class HackDialog extends JDialog implements TreeSelectionListener{
 			this.setCursor(ResourceManager.cursor);
 		this.iMan = iMan;
 		this.setLocation(aFrame.getLocation());
-		this.setTitle(Messages.getString("EditorApp.110"));
+		this.setTitle(Messages.getString("EditorApp.111"));
+
 		
 		this.exe = exe;
 		hackPanel = new BgPanel(iMan.getImg(ResourceManager.rsrcBgBlue));
@@ -145,19 +300,37 @@ public class HackDialog extends JDialog implements TreeSelectionListener{
 		this.setSize(640, 480);
 		this.setVisible(true);
 	}
-	
-	private void createNodes(DefaultMutableTreeNode base, File basedir) {
-		//noinspection ConstantConditions
-		for (File f : basedir.listFiles()) {
+
+	private void createNodes(
+			DefaultMutableTreeNode base,
+			File basedir
+	) {
+
+		File[] files = basedir.listFiles();
+
+		if (files == null) return;
+
+		for (File f : files) {
+
 			if (f.isDirectory()) {
-				DefaultMutableTreeNode nn = new DefaultMutableTreeNode(f.getName());
+
+				DefaultMutableTreeNode nn =
+						new DefaultMutableTreeNode(f.getName());
+
 				tModel.insertNodeInto(nn, base, base.getChildCount());
+
 				createNodes(nn, f);
+
 			} else {
+
 				HackNode content = new HackNode(f.getName(), f);
-				tModel.insertNodeInto(new DefaultMutableTreeNode(content), base, base.getChildCount());
+
+				tModel.insertNodeInto(
+						new DefaultMutableTreeNode(content),
+						base,
+						base.getChildCount()
+				);
 			}
-			
 		}
 	}
 	
@@ -171,17 +344,248 @@ public class HackDialog extends JDialog implements TreeSelectionListener{
 		
 		public String toString() {return name;}
 	}
-	
+
+	private void refreshHackTree() {
+
+		DefaultMutableTreeNode root =
+				(DefaultMutableTreeNode) tModel.getRoot();
+
+		root.removeAllChildren();
+
+		createNodes(root, hackDir);
+
+		tModel.reload();
+	}
+
+	private JDialog managerDialog;
+
+	private void showManagerDialog() {
+
+		if (managerDialog != null && managerDialog.isDisplayable()) {
+			managerDialog.toFront();
+			managerDialog.requestFocus();
+			return;
+		}
+
+		managerDialog = new JDialog(this, "Hackinator", false);
+		JDialog dialog = managerDialog;
+
+		dialog.setDefaultCloseOperation(JDialog.DISPOSE_ON_CLOSE);
+
+		JTabbedPane tabs = new JTabbedPane();
+		tabs.setBackground(MANAGER_TAB_BG);
+		tabs.setForeground(MANAGER_FG);
+
+		JPanel downloadPanel = new JPanel(new BorderLayout());
+		downloadPanel.setBackground(MANAGER_BG);
+
+		JPanel content = new JPanel();
+		content.setBackground(MANAGER_BG);
+		content.setLayout(new BoxLayout(content, BoxLayout.Y_AXIS));
+		content.setBorder(BorderFactory.createEmptyBorder(22, 13, 15, 13));
+
+		JLabel info = new JLabel("Downloaded freeware hacks can be accessed in the Hackinator menu."
+		);
+		info.setForeground(MANAGER_FG);
+
+		JLabel updateInfo = new JLabel("Check for updates by clicking the button below " +
+						"& download them if they're available."
+		);
+		updateInfo.setForeground(MANAGER_FG);
+
+		content.add(info);
+		content.add(Box.createVerticalStrut(24));
+		content.add(updateInfo);
+		content.add(Box.createVerticalStrut(22));
+
+		JPanel buttons = new JPanel(new FlowLayout(FlowLayout.LEFT, 12, 0));
+		buttons.setBackground(MANAGER_BG);
+
+		JButton updateButton = new JButton("Download");
+		JButton deleteButton = new JButton("Delete");
+
+		updateButton.setPreferredSize(new Dimension(130, 33));
+		deleteButton.setPreferredSize(new Dimension(102, 33));
+
+		updateButton.addActionListener(e -> {
+
+			updateButton.setEnabled(false);
+			updateButton.setText("Downloading...");
+
+			SwingWorker<Integer, Void> worker =
+					new SwingWorker<Integer, Void>() {
+
+						@Override
+						protected Integer doInBackground() throws Exception {
+							return downloadHacks();
+						}
+
+						@Override
+						protected void done() {
+
+							updateButton.setEnabled(true);
+							updateButton.setText("Refresh");
+
+							try {
+								int count = get();
+
+								refreshHackTree();
+
+								JOptionPane.showMessageDialog(
+										dialog,
+										count + " files installed successfully!\n\n" +
+												hackDir.getAbsolutePath(),
+										"Hackinator",
+										JOptionPane.INFORMATION_MESSAGE
+								);
+
+							} catch (Exception ex) {
+
+								ex.printStackTrace();
+
+								JOptionPane.showMessageDialog(
+										dialog,
+										"Download failed:\n" + ex.getMessage(),
+										"Hackinator Error",
+										JOptionPane.ERROR_MESSAGE
+								);
+							}
+						}
+					};
+
+			worker.execute();
+		});
+
+
+		deleteButton.addActionListener(e -> {
+
+			File freewareDir = new File(hackDir, "Freeware");
+
+			if (!freewareDir.exists()) {
+				JOptionPane.showMessageDialog(
+						dialog,
+						"There are no downloaded freeware hacks to delete.",
+						"Hackinator",
+						JOptionPane.INFORMATION_MESSAGE
+				);
+				return;
+			}
+
+			int result = JOptionPane.showConfirmDialog(
+					dialog,
+					"Are you sure you want to delete all downloaded freeware hacks?\n\n" +
+							"Your personal hacks will not be affected.",
+					"Delete Downloaded Hacks",
+					JOptionPane.YES_NO_OPTION,
+					JOptionPane.WARNING_MESSAGE
+			);
+
+			if (result == JOptionPane.YES_OPTION) {
+
+				try {
+					deleteDownloadedHacks();
+
+					refreshHackTree();
+
+					JOptionPane.showMessageDialog(
+							dialog,
+							"Downloaded freeware hacks have been deleted!",
+							"Hackinator",
+							JOptionPane.INFORMATION_MESSAGE
+					);
+
+				} catch (IOException ex) {
+
+					ex.printStackTrace();
+
+					JOptionPane.showMessageDialog(
+							dialog,
+							"Could not delete downloaded hacks:\n" + ex.getMessage(),
+							"Deletion Error",
+							JOptionPane.ERROR_MESSAGE
+					);
+				}
+			}
+		});
+
+
+		buttons.add(updateButton);
+		buttons.add(deleteButton);
+
+		content.add(buttons);
+		content.add(Box.createVerticalStrut(23));
+
+
+		JLabel credits = new JLabel(
+				"These hacks are created and maintained by Cave Story Modding Community."
+		);
+		credits.setForeground(MANAGER_FG);
+
+		content.add(credits);
+		content.add(Box.createVerticalStrut(23));
+
+
+		JLabel github = new JLabel(
+				"<html><a href=''><font color='#4965FF'>" +
+						"https://github.com/CaveStoryModdingCommunity/FreewareHacks" +
+						"</font></a></html>"
+		);
+
+		github.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
+
+		github.addMouseListener(new java.awt.event.MouseAdapter() {
+			@Override
+			public void mouseClicked(java.awt.event.MouseEvent e) {
+				try {
+					Desktop.getDesktop().browse(
+							new java.net.URI(
+									"https://github.com/CaveStoryModdingCommunity/FreewareHacks"
+							)
+					);
+				} catch (Exception ex) {
+					ex.printStackTrace();
+				}
+			}
+		});
+
+		content.add(github);
+
+		downloadPanel.add(content, BorderLayout.CENTER);
+
+		tabs.addTab("[Download / Update]", downloadPanel);
+
+		dialog.add(tabs);
+		dialog.setSize(640, 330);
+		dialog.setLocationRelativeTo(this);
+		dialog.setVisible(true);
+	}
+
+
 	private void addComponentsToPane(Container c) {
+
+		// Downloads Hacks from the Git.
+
+		JPanel leftPanel = new JPanel(new BorderLayout());
+		JButton managerButton = new JButton("[Download / Update]");
+
+		managerButton.setToolTipText("Open Hackinator Manager");
+		managerButton.addActionListener(e -> {
+			showManagerDialog();
+		});
+
+		leftPanel.add(managerButton, BorderLayout.NORTH);
 		JScrollPane jsp = new JScrollPane(hackList);
 		jsp.setPreferredSize(new Dimension(150, 320));
-		
-		c.add(jsp, BorderLayout.WEST);
+		leftPanel.add(jsp, BorderLayout.CENTER);
+		c.add(leftPanel, BorderLayout.WEST);
+
 		hackPanel.setPreferredSize(new Dimension(320, 320));
 		hackPanel.setLayout(new BorderLayout());
+
 		jsp = new JScrollPane(hackPanel);
-		c.add(jsp);
+		c.add(jsp, BorderLayout.CENTER);
 	}
+
 
 	private void loadHack(File loc) {
 		DocumentBuilderFactory dbf = DocumentBuilderFactory.newInstance();
@@ -801,7 +1205,7 @@ public class HackDialog extends JDialog implements TreeSelectionListener{
 		private static final long serialVersionUID = 2909607705303492378L;
 		int value;
 	}
-	
+
 	private int decodeHex(String nv) {
 		if (nv.contains("x")) {
 			nv = nv.substring(nv.indexOf('x')+1);

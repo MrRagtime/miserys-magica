@@ -52,9 +52,9 @@ import ca.noxid.lab.rsrc.BlSound;
 import ca.noxid.lab.rsrc.ResourceManager;
 import ca.noxid.lab.script.TscBuilder;
 import ca.noxid.lab.script.TscDialog;
+import ca.noxid.lab.script.MessagePreviewPane;
 import ca.noxid.lab.script.TscPane;
-import ca.noxid.lab.tile.MapPane;
-import ca.noxid.lab.tile.TilesetPane;
+import ca.noxid.lab.tile.*;
 import ca.noxid.uiComponents.*;
 import com.carrotlord.string.StrTools;
 
@@ -99,9 +99,9 @@ public class EditorApp extends JFrame implements ActionListener {
 
 	// about dialog
 	private static final String VER_NUM = ""; //$NON-NLS-1$
-	private static final String TITLE_STR = "Dog Studio" + VER_NUM;
+	private static final String TITLE_STR = "Misery's Magica" + VER_NUM;
 	private static final String ABOUT_STR = Messages.getString("EditorApp.1") + VER_NUM + "\n" + //$NON-NLS-1$ //$NON-NLS-2$
-			"By Noxid, Sam & K, Dr. Ragtime, Autumn, Enlight, and Others - 10/29/2026\n" + //$NON-NLS-1$
+			"By Noxid, Sam & K, Dr. Ragtime, Autumn, Enlight, and Others - 12/02/2026\n" + //$NON-NLS-1$
 			Messages.getString("EditorApp.4") + //$NON-NLS-1$
 			Messages.getString("EditorApp.5"); //$NON-NLS-1$
 
@@ -193,7 +193,7 @@ public class EditorApp extends JFrame implements ActionListener {
 	private boolean movingMapdata = false; // for right click map list -> move
 	private int moveIndex = 0;
 	public static Logger logger;
-	public static DiscordRpcHandler rpc = new DiscordRpcHandler();
+	public static DiscordRpcHandler rpc = null;
 
 
 	private GameInfo exeData;
@@ -236,6 +236,11 @@ public class EditorApp extends JFrame implements ActionListener {
 	private JPanel mapTabsContainer;
 	private LinkedList<String> recentFiles = new LinkedList<>();
 	private JMenu recentFilesMenu;
+
+	// Message Preview
+	private MessagePreviewPane messagePreview;
+	private TscPane previewSource;
+	private javax.swing.text.Document previewDocument;
 
 	// entities
 	private JList<String> categoryList;
@@ -284,6 +289,12 @@ public class EditorApp extends JFrame implements ActionListener {
 
 	public GameInfo getGameInfo() {
 		return exeData;
+	}
+
+	public static File getActiveDataDirectory() {
+		return instance != null && instance.exeData != null
+				? instance.exeData.getDataDirectory()
+				: null;
 	}
 
 	public static String getTheme() {
@@ -1199,6 +1210,87 @@ public class EditorApp extends JFrame implements ActionListener {
 		pane.setDividerLocation(200); // 150 > 200; lets you see just a little more
 	}
 
+	private JPanel buildScriptEditorCenter() {
+		JPanel panel = new JPanel(new BorderLayout());
+
+		panel.add(messagePreview, BorderLayout.NORTH);
+		panel.add(scriptTabs, BorderLayout.CENTER);
+
+		return panel;
+	}
+
+	private final javax.swing.event.DocumentListener previewListener =
+			new javax.swing.event.DocumentListener() {
+
+				private void update() {
+					SwingUtilities.invokeLater(
+							EditorApp.this::refreshMessagePreview
+					);
+				}
+
+				@Override
+				public void insertUpdate(javax.swing.event.DocumentEvent e) {
+					update();
+				}
+
+				@Override
+				public void removeUpdate(javax.swing.event.DocumentEvent e) {
+					update();
+				}
+
+				@Override
+				public void changedUpdate(javax.swing.event.DocumentEvent e) {
+					update();
+				}
+			};
+
+	private final javax.swing.event.CaretListener previewCaretListener =
+			e -> refreshMessagePreview();
+
+	private void bindMessagePreview() {
+
+		if (previewSource != null) {
+			previewSource.removeCaretListener(previewCaretListener);
+		}
+		if (previewDocument != null) {
+			previewDocument.removeDocumentListener(previewListener);
+		}
+
+		previewSource = null;
+		previewDocument = null;
+
+		Component selected = scriptTabs.getSelectedComponent();
+		if (selected instanceof JScrollPane) {
+			JScrollPane scroll = (JScrollPane) selected;
+			Component view = scroll.getViewport().getView();
+			if (view instanceof TscPane) {
+				previewSource = (TscPane) view;
+			}
+		}
+
+		if (previewSource != null) {
+			previewSource.addCaretListener(previewCaretListener);
+			previewDocument = previewSource.getDocument();
+			previewDocument.addDocumentListener(previewListener);
+		}
+
+		refreshMessagePreview();
+	}
+
+	private void refreshMessagePreview() {
+
+		if (messagePreview == null)
+			return;
+		if (previewSource == null) {
+			messagePreview.setScript("", 0);
+			return;
+		}
+		messagePreview.setScript(
+				previewSource.getText(),
+				previewSource.getCaretPosition()
+		);
+	}
+
 	// Init helper windows
 
 	private void initHelperWindows() {
@@ -1252,6 +1344,9 @@ public class EditorApp extends JFrame implements ActionListener {
 		scriptWindow.setLocation(parentPos);
 		scriptWindow.setVisible(showScriptWindow);
 		scriptTabs = new JTabbedPane();
+		messagePreview = new MessagePreviewPane();
+
+		scriptTabs.addChangeListener(e -> bindMessagePreview());
 		scriptTabs.getActionMap().put("butts", new AbstractAction() {
 			// save
 			private static final long serialVersionUID = 1L;
@@ -1358,14 +1453,7 @@ public class EditorApp extends JFrame implements ActionListener {
 		});
 		scriptWindow.setName(Messages.getString("EditorApp.63")); //$NON-NLS-1$
 
-		java.net.URL helpLoc = null;
-		try {
-			File helpDir = new File(System.getProperty("user.dir") + "/help"); //$NON-NLS-1$ //$NON-NLS-2$
-			helpLoc = helpDir.toURI().toURL();
-		} catch (MalformedURLException e1) {
-			e1.printStackTrace();
-		}
-		helpWindow = new HelpDialog(helpLoc);
+		helpWindow = new HelpDialog(HelpDialog.getBundledHelpDir());
 		parentPos = this.getLocation();
 		parentPos.x += 100;
 		parentPos.y += 100;
@@ -1469,6 +1557,10 @@ public class EditorApp extends JFrame implements ActionListener {
 		menuItem = new JMenuItem(Messages.getString("EditorApp.87")); //$NON-NLS-1$
 		menuItem.setActionCommand("FileMenu_Load"); //$NON-NLS-1$
 		menuItem.setAccelerator(KeyStroke.getKeyStroke(KeyEvent.VK_O, ActionEvent.CTRL_MASK));
+		menuItem.addActionListener(this);
+		fileMenu.add(menuItem);
+		menuItem = new JMenuItem("Load Folder");
+		menuItem.setActionCommand("FileMenu_LoadFolder");
 		menuItem.addActionListener(this);
 		fileMenu.add(menuItem);
 		menuItem = new JMenuItem(Messages.getString("EditorApp.89")); //$NON-NLS-1$
@@ -1912,7 +2004,7 @@ public class EditorApp extends JFrame implements ActionListener {
 					return;
 				}
 				JFileChooser fc = new JFileChooser();
-				fc.setFileFilter(new FileNameExtensionFilter(Messages.getString("EditorApp.64"), "tsc")); //$NON-NLS-1$ //$NON-NLS-2$
+				fc.setFileFilter(new FileNameExtensionFilter(Messages.getString("EditorApp.64"), "tsc", "sjs")); //$NON-NLS-1$ //$NON-NLS-2$
 				if (exeData != null) {
 					fc.setCurrentDirectory(exeData.getDataDirectory());
 				}
@@ -1983,12 +2075,21 @@ public class EditorApp extends JFrame implements ActionListener {
 
 			@Override
 			public void actionPerformed(ActionEvent eve) {
-				airhorn();
-				new EditorConfigDialog(EditorApp.this, iMan);
+
+				if (exeData != null) {
+					//System.out.println("Data directory: " + exeData.getDataDirectory());
+				}
+
+				new EditorConfigDialog(
+						EditorApp.this,
+						iMan,
+						exeData != null ? exeData.getDataDirectory() : null
+				);
 			}
 		});
 		menuItem.setText("Editor Configuration");
 		editorMenu.add(menuItem);
+		this.buttonsToEnableOnProjectLoad.add(menuItem);
 
 		menuItem = new JMenuItem(new AbstractAction() {
 			private static final long serialVersionUID = 22747309347145031L;
@@ -2010,13 +2111,44 @@ public class EditorApp extends JFrame implements ActionListener {
 			@Override
 			public void actionPerformed(ActionEvent eve) {
 				airhorn();
-				new ThemeDialog(EditorApp.this, iMan);
+				System.out.println("=== EDITOR CONFIG OPEN ===");
+				System.out.println("exeData: " + exeData);
+
+				if (exeData != null) {
+					System.out.println("Data directory: " + exeData.getDataDirectory());
+				}
 			}
 		});
 		menuItem.setText("Themes");
 		editorMenu.add(menuItem);
 
 		return editorMenu;
+	}
+
+	boolean removeini(File ini) {
+		if (!saveAll(true))
+			return false;
+		try {
+			Files.deleteIfExists(ini.toPath());
+			purgeData();
+			exeData = null;
+			mapList.setListData(new String[0]);
+
+			for (AbstractButton b : buttonsToEnableOnProjectLoad)
+				b.setEnabled(false);
+
+			for (AbstractButton b : buttonsToEnableOnExeLoad)
+				b.setEnabled(false);
+
+			setTitle("");
+			StrTools.msgBox("Project Configuration has been removed...");
+			return true;
+
+		} catch (IOException e) {
+			e.printStackTrace();
+			StrTools.msgBox("Unable to delete mis.ini!");
+			return false;
+		}
 	}
 
 	// Titlebar > Help
@@ -2197,14 +2329,21 @@ public class EditorApp extends JFrame implements ActionListener {
 			});
 			tempPanel.add(alphaSlider, c);
 		}
-
-		// buffer space
+		// Export Map Button
 		c.gridx++;
 		c.gridy = 0;
 		c.gridheight = GridBagConstraints.REMAINDER;
+		c.weightx = 0;
+		c.anchor = GridBagConstraints.NORTHWEST;
+		c.insets = new Insets(4, 8, 0, 0);
+		JButton exportButton = new JButton("Export");
+		exportButton.addActionListener(e -> exportCurrentMapAsPng());
+		tempPanel.add(exportButton, c);
+		// Buffer Space
+		c.gridx++;
 		c.weightx = 0.5;
+		c.fill = GridBagConstraints.HORIZONTAL;
 		tempPanel.add(new JLabel(), c);
-
 		tempPanel.setMaximumSize(new Dimension(800, 1000));
 		return tempPanel;
 	}
@@ -2229,14 +2368,19 @@ public class EditorApp extends JFrame implements ActionListener {
 		c.fill = GridBagConstraints.NONE;
 		tempPanel.add(kittyLabel, c);
 
-		npcTblWindow  = new NpcTblEditor(this);
+		npcTblWindow = null;
+
 		npcRectWindow = new NpcRectDialog(this);
 		categoryList = new BgList<>(iMan.getImg(ResourceManager.rsrcBgWhite));
 		subcatList   = new BgList<>(iMan.getImg(ResourceManager.rsrcBgWhite));
 		categoryList.setPrototypeCellValue("Long Category");
 		subcatList.setPrototypeCellValue("Long Category Name");
 
-		entitySettingsPanel = new EntitySettingsPanel(iMan);
+		entitySettingsPanel = new EntitySettingsPanel(
+				iMan,
+				EntityData.getDefaultFlagNames()
+		);
+
 		c.gridx = 1;
 		c.gridy = 0;
 		c.gridheight = GridBagConstraints.REMAINDER;
@@ -2256,6 +2400,13 @@ public class EditorApp extends JFrame implements ActionListener {
 			public void actionPerformed(ActionEvent eve) {
 				airhorn();
 				if (exeData != null) {
+					if (npcTblWindow != null) {
+						npcTblWindow.dispose();
+					}
+					npcTblWindow = new NpcTblEditor(
+							EditorApp.this,
+							EntityData.loadFlagNames(exeData.getDataDirectory())
+					);
 					((NpcTblEditor) npcTblWindow).populate(exeData);
 					npcTblWindow.setVisible(true);
 				} else {
@@ -2381,7 +2532,7 @@ public class EditorApp extends JFrame implements ActionListener {
 					rebuildMapTabsContainer();
 				} else if (TscPane.getComPanel() != null) {
 					JPanel p = new JPanel(new BorderLayout());
-					p.add(scriptTabs, BorderLayout.CENTER);
+					p.add(buildScriptEditorCenter(), BorderLayout.CENTER);
 					p.add(buildScriptSidePanel(), scriptPanelOnEast ? BorderLayout.EAST : BorderLayout.WEST);
 					@SuppressWarnings("serial")
 					JButton btn = new JButton(new AbstractAction() {
@@ -2414,7 +2565,7 @@ public class EditorApp extends JFrame implements ActionListener {
 					rebuildMapTabsContainer();
 				} else {
 					JPanel p = new JPanel(new BorderLayout());
-					p.add(scriptTabs, BorderLayout.CENTER);
+					p.add(buildScriptEditorCenter(), BorderLayout.CENTER);
 					p.add(buildScriptSidePanel(), scriptPanelOnEast ? BorderLayout.EAST : BorderLayout.WEST);
 					@SuppressWarnings("serial")
 					JButton btn = new JButton(new AbstractAction() {
@@ -2547,7 +2698,7 @@ public class EditorApp extends JFrame implements ActionListener {
 
 		public void autoSave() {
 
-			new File(dataDir, "dog.studio/backup");
+			new File(dataDir, ".miserysmagica/backup");
 
 			if (mapdataStore == null || mapdataStore.isEmpty()) {
 				return;
@@ -2555,7 +2706,7 @@ public class EditorApp extends JFrame implements ActionListener {
 
 			try {
 				for (Mapdata d : mapdataStore) {
-					String backupPath = dataDir + "/dog.studio/backup/"
+					String backupPath = dataDir + "/.miserysmagica/backup/"
 							+ d.getFile() + ".tsc";
 
 					File backupFile = new File(backupPath);
@@ -2808,7 +2959,7 @@ public class EditorApp extends JFrame implements ActionListener {
 				}
 
 			if (scriptWindow.getName().equals(Messages.getString("EditorApp.2"))) { //$NON-NLS-1$
-				scriptWindow.add(scriptTabs, BorderLayout.CENTER);
+				scriptWindow.add(buildScriptEditorCenter(), BorderLayout.CENTER);
 				scriptWindow.add(buildScriptSidePanel(), scriptPanelOnEast ? BorderLayout.EAST : BorderLayout.WEST);
 				@SuppressWarnings("serial")
 				JButton scriptDockButton = new JButton(new AbstractAction() {
@@ -2882,7 +3033,7 @@ public class EditorApp extends JFrame implements ActionListener {
 			}
 
 		if (scriptWindow.getName().equals(Messages.getString("EditorApp.2"))) { //$NON-NLS-1$
-			scriptWindow.add(scriptTabs, BorderLayout.CENTER);
+			scriptWindow.add(buildScriptEditorCenter(), BorderLayout.CENTER);
 			scriptWindow.add(buildScriptSidePanel(), scriptPanelOnEast ? BorderLayout.EAST : BorderLayout.WEST);
 			@SuppressWarnings("serial")
 			JButton scriptDockButton = new JButton(new AbstractAction() {
@@ -2999,18 +3150,51 @@ public class EditorApp extends JFrame implements ActionListener {
 					}
 				}
 			}
-		} else if (e.getActionCommand().equals("FileMenu_UnloadMod")) {
+		}
+
+		else if (e.getActionCommand().equals("FileMenu_LoadFolder")) {
+			airhorn();
+			if (exeData != null)
+				if (!saveAll(true))
+					return;
+			JFileChooser folderChooser = new JFileChooser(lastDir);
+			folderChooser.setDialogTitle("EditorApp.88");
+			folderChooser.setFileSelectionMode(JFileChooser.DIRECTORIES_ONLY);
+
+			if (folderChooser.showOpenDialog(this) == JFileChooser.APPROVE_OPTION) {
+				File selectedFolder = folderChooser.getSelectedFile();
+				try {
+					loadFile(selectedFolder);
+					lastDir = selectedFolder;
+				} catch (IOException e1) {
+					e1.printStackTrace();
+					StrTools.msgBox(
+							"Could not load folder: " + selectedFolder.getName()
+					);
+				}
+			}
+		}
+
+		else if (e.getActionCommand().equals("FileMenu_UnloadMod")) {
 			airhorn();
 			if (exeData != null) {
-				System.out.println("Loaded default entityInfo");
-				InputStream is = EditorApp.class.getResourceAsStream(
-						"/ca/noxid/lab/rsrc/default_entityInfo.txt"
-				);
+				if (EditorConfigDialog.isAutumnalLabEnabled()) {
+					InputStream is = EditorApp.class.getResourceAsStream(
+							"/ca/noxid/lab/rsrc/default_aut_entityInfo.txt"
+					);
+				} else {
+					InputStream is = EditorApp.class.getResourceAsStream(
+							"/ca/noxid/lab/rsrc/default_entityInfo.txt"
+					);
+				}
 			}
 			if (!saveAll(true))
 					return;
 			purgeData();
 			exeData = null;
+			if (messagePreview != null) {
+				messagePreview.setDataDirectory(null, null);
+			}
 			mapList.setListData(new String[0]);
 			for (AbstractButton b : buttonsToEnableOnProjectLoad) {
 				b.setEnabled(false);
@@ -3127,14 +3311,23 @@ public class EditorApp extends JFrame implements ActionListener {
 	public void loadFile(File selected) throws IOException {
 		purgeData(); // clean up any old tabs
 		exeData = new GameInfo(selected);
-
+		TypeConfig.loadLinetypes(exeData.getDataDirectory());
 		exeData.loadImages(iMan);
+		if (messagePreview != null) {
+			messagePreview.setDataDirectory(
+					exeData.getDataDirectory(),
+					exeData.type
+			);
+		}
 		mapSearchQuery = "";
 		refreshMapList();
 		categoryList.setListData(exeData.getEntityCategories());
 		subcatList.setListData(exeData.getEntitySubcat(Messages.getString("EditorApp.154"))); //$NON-NLS-1$
-		((NpcTblEditor) npcTblWindow).populate(exeData);
+		if (npcTblWindow != null) {
+			((NpcTblEditor) npcTblWindow).populate(exeData);
+		}
 		TscPane.initDefines(exeData.getDataDirectory());
+		TscPane.initCommands(exeData.getDataDirectory(), exeData.type);
 		for (AbstractButton b : buttonsToEnableOnProjectLoad) {
 			b.setEnabled(true);
 		}
@@ -3471,7 +3664,7 @@ public class EditorApp extends JFrame implements ActionListener {
 		scriptDocked = !scriptDocked;
 		if (!scriptDocked) {
 			scriptWindow.getContentPane().removeAll();
-			scriptWindow.add(scriptTabs, BorderLayout.CENTER);
+			scriptWindow.add(buildScriptEditorCenter(), BorderLayout.CENTER);
 			scriptWindow.add(buildScriptSidePanel(), scriptPanelOnEast ? BorderLayout.EAST : BorderLayout.WEST);
 			@SuppressWarnings("serial")
 			JButton scriptDockButton = new JButton(new AbstractAction() {
@@ -3497,7 +3690,7 @@ public class EditorApp extends JFrame implements ActionListener {
 		mapTabsContainer.removeAll();
 		if (scriptDocked) {
 			JPanel scriptPanel = new JPanel(new BorderLayout());
-			scriptPanel.add(scriptTabs, BorderLayout.CENTER);
+			scriptWindow.add(buildScriptEditorCenter(), BorderLayout.CENTER);
 			scriptPanel.add(buildScriptSidePanel(), scriptPanelOnEast ? BorderLayout.EAST : BorderLayout.WEST);
 
 			@SuppressWarnings("serial")
@@ -3700,6 +3893,81 @@ public class EditorApp extends JFrame implements ActionListener {
 		}
 	}
 
+	private void exportCurrentMapAsPng() {
+		int selectedIndex = mapTabs.getSelectedIndex();
+		if (selectedIndex < 0 || selectedIndex >= componentVec.size()) {
+			JOptionPane.showMessageDialog(
+					this,
+					"Please open a map before exporting.",
+					"Export Map",
+					JOptionPane.WARNING_MESSAGE
+			);
+			return;
+		}
+		TabOrganizer inf = componentVec.get(selectedIndex);
+		if (inf == null || inf.getMap() == null) {
+			JOptionPane.showMessageDialog(
+					this,
+					"The selected map could not be loaded.",
+					"Export Map",
+					JOptionPane.ERROR_MESSAGE
+			);
+			return;
+		}
+		MapExportDialog.Options options = MapExportDialog.show(
+				this,
+				inf.getMap().getMapInfo());
+		if (options == null) {
+			return;
+		}
+		JFileChooser chooser = lastDir != null
+				? new JFileChooser(lastDir)
+				: new JFileChooser();
+		chooser.setDialogTitle("Export Map as PNG");
+		chooser.setFileFilter(
+				new FileNameExtensionFilter("PNG Image (*.png)", "png")
+		);
+		int result = chooser.showSaveDialog(this);
+		if (result != JFileChooser.APPROVE_OPTION) {
+			return;
+		}
+		File outputFile = chooser.getSelectedFile();
+		if (!outputFile.getName().toLowerCase().endsWith(".png")) {
+			outputFile = new File(outputFile.getParentFile(),
+					outputFile.getName() + ".png");
+		}
+		if (outputFile.exists()) {
+			int overwrite = JOptionPane.showConfirmDialog(
+					this,
+					"The file already exists. Do you want to replace it?",
+					"Confirm Export",
+					JOptionPane.YES_NO_OPTION,
+					JOptionPane.WARNING_MESSAGE
+			);
+			if (overwrite != JOptionPane.YES_OPTION) {
+				return;
+			}
+		}
+		try {
+			MapExporter.export(inf.getMap().getMapInfo(), outputFile, options);
+			lastDir = outputFile.getParentFile();
+			JOptionPane.showMessageDialog(
+					this,
+					"Map exported successfully!\n" + outputFile.getAbsolutePath(),
+					"Export Complete",
+					JOptionPane.INFORMATION_MESSAGE
+			);
+		} catch (IOException ex) {
+			ex.printStackTrace();
+			JOptionPane.showMessageDialog(
+					this,
+					"An error occurred while exporting the map:\n" + ex.getMessage(),
+					"Export Failed",
+					JOptionPane.ERROR_MESSAGE
+			);
+		}
+	}
+
 	public TscPane getSelectedScript() {
 		if (scriptTabs.getComponentCount() > 0) {
 			JScrollPane jsp = (JScrollPane) scriptTabs.getSelectedComponent();
@@ -3821,6 +4089,12 @@ public class EditorApp extends JFrame implements ActionListener {
 		Thread.setDefaultUncaughtExceptionHandler(
 				new ExceptionHandler()
 		);
+
+		try {
+			rpc = new DiscordRpcHandler();
+		} catch (Throwable t) {
+			System.err.println("Discord RPC skipped: " + t.getMessage());
+		}
 
 		//if (true) {
 			//throw new RuntimeException("Test crash Dog Studio..."); // sorry sam!! - Dr. Ragtime

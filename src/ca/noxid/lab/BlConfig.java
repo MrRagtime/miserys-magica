@@ -12,7 +12,7 @@ import java.io.File;
 import static java.nio.file.StandardCopyOption.REPLACE_EXISTING;
 
 public class BlConfig {
-	private static final String CONFIGNAME = "dog.ini";
+	private static final String CONFIGNAME = "mis.ini";
 	private int lineResolution = 4;
 	private int entityResolution = 16;
 	private int tileSize = 16;
@@ -150,21 +150,18 @@ public class BlConfig {
 		} else if (type == GameInfo.MOD_TYPE.MOD_CS_PLUS_2011) {
 			File nicalisFile = new File(dataDir, "Nicalis.bmp");
 			File csdhorencoreFile = new File(dataDir, "texture_sizes.json");
-
 			if (nicalisFile.exists()) {
 				tileSize = 32;
 				entityResolution = 32;
-			} else {
-				tileSize = 16;
-				entityResolution = 16;
-			}
-			if (csdhorencoreFile.exists()) {
+			} else if (csdhorencoreFile.exists()) {
 				tileSize = 32;
 				entityResolution = 32;
 			} else {
 				tileSize = 16;
 				entityResolution = 16;
 			}
+		} else if (type == GameInfo.MOD_TYPE.MOD_CS3D) {
+				tileSize = 16;
 		} else if (type == GameInfo.MOD_TYPE.MOD_CS_PLUS_2026) {
 			// Double resolution // TODO: Arbitrary resolutions
 			tileSize = 32;
@@ -210,7 +207,7 @@ public class BlConfig {
 	 * @return
 	 */
 	private File solveLegacyDirectory(File dataDir) {
-		File canonicalFile = new File(dataDir, ".dogstudio/" + CONFIGNAME);
+		File canonicalFile = new File(dataDir, CONFIGNAME);
 		if (canonicalFile.exists()) {
 			if (canonicalFile.isDirectory())
 				// you what

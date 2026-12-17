@@ -400,6 +400,27 @@ public class Mapdata implements Changeable {
 			} catch (UnsupportedEncodingException ignored) {
 			}	
 			break;
+		case MOD_CS3D:
+			retVal = ByteBuffer.allocate(200);
+			retVal.order(ByteOrder.LITTLE_ENDIAN);
+			retVal.put(tilesetName.getBytes(charEncoding), 0, tilesetName.length() < 0x20 ? tilesetName.length() : 0x1F);
+			retVal.position(0x20);
+			retVal.put(fileName.getBytes(charEncoding), 0, fileName.length() < 0x20 ? fileName.length() : 0x1F);
+			retVal.position(0x40);
+			retVal.putInt(scrollType);
+			retVal.put(bgName.getBytes(charEncoding), 0, bgName.length() < 0x20 ? bgName.length() : 0x1F);
+			retVal.position(0x64);
+			retVal.put(npcSet1.getBytes(charEncoding), 0, npcSet1.length() < 0x20 ? npcSet1.length() : 0x1F);
+			retVal.position(0x84);
+			retVal.put(npcSet2.getBytes(charEncoding), 0, npcSet2.length() < 0x20 ? npcSet2.length() : 0x1F);
+			retVal.position(0xA4);
+			retVal.put((byte) bossNum);
+			try {
+				byte[] letters = mapName.getBytes(charEncoding);
+				retVal.put(letters, 0, letters.length < 0x23 ? letters.length : 0x22);
+			} catch (UnsupportedEncodingException ignored) {
+			}
+			break;
 		case MOD_CS_PLUS_2011:
 			retVal = ByteBuffer.allocate(229);
 			retVal.order(ByteOrder.LITTLE_ENDIAN);

@@ -24,3 +24,7 @@ scroll-bg=#222944
 script-bg=#222944
 panel-outline=#5a724b
 divider-col=#4a568e
+
+msgpreview-col=#8090B7
+msgpreview-background=#6A8759
+msgpreview-border=#5A724B

@@ -1,7 +1,0 @@
-<END
-<EVE
-<TRA
-<ESC
-<INI
-<PSH
-<POP

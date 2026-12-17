@@ -11,6 +11,8 @@ import java.io.*;
 import java.net.URI;
 import java.nio.ByteBuffer;
 import java.nio.channels.FileChannel;
+import java.nio.file.Path;
+
 import java.util.HashMap;
 
 public class ResourceManager {
@@ -143,28 +145,40 @@ public class ResourceManager {
 	 * @param srcFile image to load
 	 * @param filterType filtering method
 	 */
-	public void addImage(File srcFile, int filterType) {	
+	public void addImage(File srcFile, int filterType) { // Linux Fix No. 2
 		srcFile = checkBase(srcFile);
-		try {
-			if (imgMap.containsKey(srcFile))
+		if (imgMap.containsKey(srcFile))
+			return;
+		try (FileInputStream is = new FileInputStream(srcFile)) {
+			BufferedImage img = ImageIO.read(is);
+			if (img == null) {
+				System.err.println(
+						"[ResourceManager] Unsupported or unreadable image: "
+								+ srcFile.getAbsolutePath()
+				);
 				return;
-			FileInputStream is = new FileInputStream(srcFile);
-			switch (filterType) {
-			case 0: //just load the image
-				imgMap.put(srcFile, ImageIO.read(is));
-				break;
-			case 1: //black2Trans
-				BufferedImage img = ImageIO.read(is);
-				if (srcFile.getName().endsWith(".png")) { //$NON-NLS-1$
-					imgMap.put(srcFile,	magenta2Trans(img));
-				} else {
-					imgMap.put(srcFile, black2Trans(img));
-				}
 			}
-			is.close();
+			switch (filterType) {
+				case 0:
+					imgMap.put(srcFile, img);
+					break;
+				case 1:
+					if (srcFile.getName().toLowerCase().endsWith(".png")) {
+						imgMap.put(srcFile, magenta2Trans(img));
+					} else {
+						imgMap.put(srcFile, black2Trans(img));
+					}
+					break;
+				default:
+					imgMap.put(srcFile, img);
+					break;
+			}
 		} catch (IOException e) {
-			StrTools.msgBox(Messages.getString("ResourceManager.6") + srcFile); //$NON-NLS-1$
-			//e.printStackTrace();
+			System.err.println(
+					"[ResourceManager] Failed to load image: "
+							+ srcFile.getAbsolutePath()
+			);
+			e.printStackTrace();
 		}
 	}
 	
@@ -345,7 +359,6 @@ public class ResourceManager {
 			//System.out.println(res);
 			return null;
 		}
-			
 		while (!currentLoc.getName().equals("mod")) { //$NON-NLS-1$
 			place = "/" + currentLoc.getName() + place; //$NON-NLS-1$
 			if (currentLoc.getParentFile() == null) {
@@ -359,34 +372,78 @@ public class ResourceManager {
 		currentLoc = new File(currentLoc + "/base"); //base... ofc //$NON-NLS-1$
 		return currentLoc;
 	}
-	
-	public static File checkBase(File res) {
-		if (res.exists()) {
-			return res; //if it's already here don't bother looking.
+
+	private static File resolveCaseInsensitive(File file) { // Linux Fix 3: This should actually fix it. The others are just fallbacks. - Dr. Ragtime
+		if (file == null || file.exists()) {
+			return file;
 		}
-		File currentLoc = res.getParentFile();
-		String place = "/"; //$NON-NLS-1$
-		if (currentLoc == null) {
-			//System.out.println(res);
+		Path path = file.toPath().toAbsolutePath().normalize();
+		Path root = path.getRoot();
+		if (root == null) {
+			return file;
+		}
+		File current = root.toFile();
+		for (Path part : path) {
+			String requestedName = part.toString();
+			if (!current.isDirectory()) {
+				return file;
+			}
+			File[] children = current.listFiles();
+			if (children == null) {
+				return file;
+			}
+			File match = null;
+			for (File child : children) {
+				if (child.getName().equals(requestedName)) {
+					match = child;
+					break;
+				}
+			}
+			if (match == null) {
+				for (File child : children) {
+					if (child.getName().equalsIgnoreCase(requestedName)) {
+						match = child;
+						break;
+					}
+				}
+			}
+			if (match == null) {
+				return file;
+			}
+			current = match;
+		}
+		return current.exists() ? current : file;
+	}
+
+	public static File checkBase(File res) {
+		if (res == null || res.exists()) {
 			return res;
 		}
-			
-		while (!currentLoc.getName().equals("mod")) { //$NON-NLS-1$
-			place = "/" + currentLoc.getName() + place; //$NON-NLS-1$
+		File resolved = resolveCaseInsensitive(res);
+		if (resolved.exists()) {
+			return resolved;
+		}
+		File currentLoc = res.getParentFile();
+		String place = "/";
+		if (currentLoc == null) {
+			return res;
+		}
+		while (!currentLoc.getName().equalsIgnoreCase("mod")) {
+			place = "/" + currentLoc.getName() + place;
 			if (currentLoc.getParentFile() == null) {
-				return res; //heirarchy crisis
+				return res;
 			}
 			currentLoc = currentLoc.getParentFile();
 		}
-		//so barring shenanigans we should be in the 'mod' directory now
-		currentLoc = currentLoc.getParentFile(); //modfolder (hurray unnecessarily nested folders)
-		currentLoc = currentLoc.getParentFile(); //data
-		currentLoc = new File(currentLoc + "/base"); //base... ofc //$NON-NLS-1$
+		currentLoc = currentLoc.getParentFile();
+		currentLoc = currentLoc.getParentFile();
+		currentLoc = new File(currentLoc + "/base");
 		File target = new File(currentLoc + place + res.getName());
+		target = resolveCaseInsensitive(target);
+
 		if (target.exists()) {
 			return target;
-		} else {
-			return res;
 		}
+		return res;
 	}
 }

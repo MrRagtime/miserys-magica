@@ -13,6 +13,7 @@ import java.util.LinkedList;
 
 import javax.swing.JOptionPane;
 
+import ca.noxid.lab.BlConfig;
 import com.carrotlord.string.StrTools;
 
 import ca.noxid.lab.Messages;
@@ -84,16 +85,21 @@ public class CSExe {
 	private boolean modified = false;
 	long lastModify;
 
-	public boolean isModified() {
+    public boolean isModified() {
 		return modified;
 	}
+
+	private boolean csmap = false;
 
 	private static final int pMapdata = 0x20C2F; // address of the pointer to map data
 	// private static final int mapdataLoc = 0x937B0; // address of the original
 	// mapdata
 
-	CSExe(File inFile) throws IOException {
+	private File dataDir;
+
+	CSExe(File inFile, File dataDir) throws IOException {
 		location = inFile;
+		this.dataDir = dataDir;
 		lastModify = location.lastModified();
 		// File tblFile;
 
@@ -134,11 +140,36 @@ public class CSExe {
 				StrTools.msgBox(Messages.getString("CSExe.1")); //$NON-NLS-1$
 				commit();
 			} else {
-				// good ol vanilla CS
 				csmapSection = universalMapDataPortMechanism(false);
 				peData.malloc(csmapSection);
-				updateMapdataRVA(csmapSection.virtualAddrRelative);
-				commit();
+				// good ol vanilla CS
+				if (csmap)
+					return;
+				File ini = new File(dataDir, ".miserysmagica/mis.ini");
+				if (ini.exists()) {
+					return;
+				}
+				int choice = JOptionPane.showOptionDialog(
+						null,
+						"Would you like to use .csmap?" +
+								" " +
+								"	.csmap allows for adding more than 95 levels",
+						"csmap Patch",
+						JOptionPane.YES_NO_OPTION,
+						JOptionPane.QUESTION_MESSAGE,
+						null,
+						new String[] { "Apply Patch", "No" },
+						"Apply Patch"
+				);
+
+				if (choice == 0) {
+					updateMapdataRVA(csmapSection.virtualAddrRelative);
+					commit();
+					csmap = true;
+				}
+				else {
+					csmap = true;
+				}
 			}
 		} else
 			// .csmap already exists, just grab it
@@ -148,12 +179,39 @@ public class CSExe {
 
 		// check (C)Pixel
 		ByteBuffer pBuf = read(0x08C4D8, 1);
+
 		if (pBuf.get(0) != 0) {
-			pBuf.put((byte) 0, (byte) 0);
-			patch(pBuf, 0x08C4D8);
-			StrTools.msgBox(Messages.getString("CSExe.0")); //$NON-NLS-1$
+			if (cpixel)
+				return;
+			File ini = new File(dataDir, ".miserysmagica/mis.ini");
+			if (ini.exists()) {
+				return;
+			}
+			int choice = JOptionPane.showOptionDialog(
+					null,
+					"Would you like to remove (C)Pixel requirement?",
+					"Executable Patch",
+					JOptionPane.YES_NO_OPTION,
+					JOptionPane.QUESTION_MESSAGE,
+					null,
+					new String[] { "Apply Patch", "No" },
+					"Apply Patch"
+			);
+
+			if (choice == 0) {
+				pBuf.put(0, (byte) 0);
+				patch(pBuf, 0x08C4D8);
+
+				StrTools.msgBox(Messages.getString("CSExe.0"));
+				cpixel = true;
+			}
+			else {
+				cpixel = true;
+			}
 		}
 	}
+
+	private boolean cpixel = false;
 
 	// The map porting mechanism. Creates .csmap, but does not set as such.
 	// DO NOT call if a .csmap already exists!

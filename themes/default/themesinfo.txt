@@ -1,0 +1,30 @@
+name=Miserable
+author=Dr. Ragtime
+description=Misery, my favorite Witch! Made this so my eyes can catch some UI stuff.
+theme=dark
+
+panel-color=#1D1D1D
+splash-color=#262626
+border-color=#223760
+map-outline=#FF5B5B
+tsc-tag-color=#E68EFF
+tsc-tag-background=#194949
+
+background=#3F3F3F
+background-secondary=#00538E
+background-input=#1C2113
+text-color=#D3D3D3
+text-color-bright=#C4C4C4
+selection-color=#886EAF
+button-color=#346037
+text-color-inactive=#B996EA
+
+scroll-bar=#CC9553
+scroll-bg=#111111
+script-bg=#262828
+panel-outline=#281E60
+divider-col=#1D1D1D
+
+msgpreview-col=#223760
+msgpreview-background=#3F3F3F
+msgpreview-border=#CC9553

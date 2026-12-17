@@ -43,7 +43,7 @@ public class ExceptionHandler implements Thread.UncaughtExceptionHandler {
 
         String crashReport =
                 "============================================\n" +
-                        "DOG STUDIO CRASH REPORT\n" +
+                        "MISERY'S MAGICA CRASH REPORT\n" +
                         "====================================\n" +
                         "Date: " + LocalDateTime.now() + "\n" +
                         "Thread: " + thread.getName() + "\n" +
@@ -71,7 +71,7 @@ public class ExceptionHandler implements Thread.UncaughtExceptionHandler {
         SwingUtilities.invokeLater(() -> {
             JDialog dialog = new JDialog(
                     (Frame) null,
-                    "Dog Studio",
+                    "Misery's Magica",
                     true
             );
 
@@ -83,7 +83,7 @@ public class ExceptionHandler implements Thread.UncaughtExceptionHandler {
             dialog.setLocationRelativeTo(null);
             dialog.setLayout(new BorderLayout(10, 10));
 
-            JLabel title = new JLabel("Dog Studio Crashed!");
+            JLabel title = new JLabel("Misery's Magica Crashed!");
 
             title.setFont(new Font("Arial", Font.BOLD, 24));
 

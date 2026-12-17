@@ -183,6 +183,36 @@ public class BlIniDialog extends JDialog {
 		});
 		b.setText("Cancel");
 		pane.add(b);
+		b = new JButton(new AbstractAction() {
+			private static final long serialVersionUID = 1L;
+
+			@Override
+			public void actionPerformed(ActionEvent e) {
+				int choice = JOptionPane.showConfirmDialog(
+						BlIniDialog.this,
+						"This will delete mis.ini and unload the current Mod.\n" +
+								"Your Game and Mod files will not be deleted.\n\n" +
+								"Continue?",
+						"Reset Configuration",
+						JOptionPane.YES_NO_OPTION,
+						JOptionPane.WARNING_MESSAGE
+				);
+
+				if (choice == JOptionPane.YES_OPTION) {
+					File ini = new File(
+							info.getDataDirectory(),
+							".miserysmagica/mis.ini"
+					);
+
+					if (app.removeini(ini)) {
+						BlIniDialog.this.dispose();
+					}
+				}
+			}
+		});
+
+		b.setText("Remove Configuration");
+		pane.add(b);
 
 		//pane.setPreferredSize(new Dimension(400, 400));
 		this.setContentPane(pane);

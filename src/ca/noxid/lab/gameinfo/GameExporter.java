@@ -122,6 +122,7 @@ public class GameExporter {
 			}
 			break;
 		case MOD_CS_PLUS_2011:
+		case MOD_CS3D:
 		case MOD_CS_PLUS_2026:
 			JOptionPane.showMessageDialog(null, Messages.getString("GameExporter.1")); //$NON-NLS-1$
 			break;

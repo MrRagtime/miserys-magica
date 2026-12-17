@@ -52,6 +52,9 @@ public class ThemeDialog extends JDialog {
 		Color scriptBg        = null; //bgField
 		Color panelOutline    = null; //border
 		Color dividerCol      = null; //bgLighter
+		Color msgPreviewCol = Color.decode("#172244");
+		Color msgPreviewBackground = Color.decode("#172244");
+		Color msgPreviewBorder = Color.decode("#ebb937");
 		ThemeInfo(String id) {
 			this.id = id; this.name = id; this.author = ""; this.description = "";
 		}
@@ -195,6 +198,40 @@ public class ThemeDialog extends JDialog {
 			if (t.id.equals(current)) return t.dividerCol != null ? t.dividerCol : t.bgLighter;
 		}
 		return Color.decode("#3c3f41");
+	}
+
+	public static Color getCurrentMsgPreviewCol() {
+		String current = EditorApp.getTheme();
+		for (ThemeInfo t : getThemeInfo()) {
+			if (t.id.equals(current)) {
+				return t.msgPreviewCol;
+			}
+		}
+		return Color.decode("#172244");
+	}
+
+	public static Color getCurrentMsgPreviewBackground() {
+		String current = EditorApp.getTheme();
+
+		for (ThemeInfo t : getThemeInfo()) {
+			if (t.id.equals(current)) {
+				return t.msgPreviewBackground;
+			}
+		}
+
+		return Color.decode("#172244");
+	}
+
+	public static Color getCurrentMsgPreviewBorder() {
+		String current = EditorApp.getTheme();
+
+		for (ThemeInfo t : getThemeInfo()) {
+			if (t.id.equals(current)) {
+				return t.msgPreviewBorder;
+			}
+		}
+
+		return Color.decode("#ebb937");
 	}
 
 	static List<ThemeInfo> getThemeInfo() {
@@ -509,6 +546,9 @@ public class ThemeDialog extends JDialog {
 			case "script-bg":          tryDecode(val, c -> t.scriptBg     = c); break;
 			case "panel-outline":      tryDecode(val, c -> t.panelOutline = c); break;
 			case "divider-col":        tryDecode(val, c -> t.dividerCol   = c); break;
+			case "msgpreview-col":     tryDecode(val, c -> t.msgPreviewCol = c);break;
+			case "msgpreview-background": tryDecode(val, c -> t.msgPreviewBackground = c); break;
+			case "msgpreview-border": tryDecode(val, c -> t.msgPreviewBorder = c); break;
 		}
 	}
 

@@ -1,0 +1,103 @@
+name: Package JRE Releases
+
+on:
+  release:
+    types: [published]
+
+permissions:
+  contents: write
+
+jobs:
+  package:
+    name: Build ${{ matrix.os_name }} JRE
+    runs-on: ${{ matrix.runner }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os_name: Windows-x64
+            runner: windows-latest
+            icon: packaging/icon.ico
+            ext: zip
+          - os_name: Windows-ARM64
+            runner: windows-11-arm
+            icon: packaging/icon.ico
+            ext: zip
+          - os_name: macOS-ARM64
+            runner: macos-latest
+            icon: packaging/icon.icns
+            ext: zip
+          - os_name: macOS-Intel
+            runner: macos-15-intel
+            icon: packaging/icon.icns
+            ext: zip
+          - os_name: Linux-x64
+            runner: ubuntu-latest
+            icon: packaging/icon.png
+            ext: tar.gz
+          - os_name: Linux-ARM64
+            runner: ubuntu-24.04-arm
+            icon: packaging/icon.png
+            ext: tar.gz
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'temurin'
+          java-version: '17'
+
+      - name: Download Magica.jar from Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir input
+          gh release download "${{ github.event.release.tag_name }}" --pattern "Magica.jar" --dir input
+
+      - name: Extract numeric version from tag
+        id: version
+        shell: bash
+        run: |
+          CLEAN_VER=$(echo "${{ github.event.release.tag_name }}" | sed -E 's/^v//; s/-.*//')
+          echo "app_version=$CLEAN_VER" >> $GITHUB_OUTPUT
+
+      - name: Run jpackage
+        run: |
+          jpackage --type app-image \
+            --name "Miserys Magica" \
+            --input input \
+            --dest dist \
+            --main-jar Magica.jar \
+            --main-class ca.noxid.lab.EditorApp \
+            --icon "${{ matrix.icon }}" \
+            --app-version "${{ steps.version.outputs.app_version }}"
+
+      - name: Copy data folder if present in repo
+        shell: bash
+        run: |
+          if [ -d "data" ]; then
+            cp -r data "dist/Miserys Magica/"
+          fi
+
+      - name: Archive Windows / macOS bundle
+        if: matrix.ext == 'zip'
+        shell: bash
+        run: |
+          cd dist
+          zip -r "../Miserys-Magica-${{ github.event.release.tag_name }}-${{ matrix.os_name }}-JRE.zip" "Miserys Magica"
+
+      - name: Archive Linux bundle
+        if: matrix.ext == 'tar.gz'
+        shell: bash
+        run: |
+          cd dist
+          tar -czvf "../Miserys-Magica-${{ github.event.release.tag_name }}-${{ matrix.os_name }}-JRE.tar.gz" "Miserys Magica"
+
+      - name: Upload JRE bundle to Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          gh release upload "${{ github.event.release.tag_name }}" Miserys-Magica-${{ github.event.release.tag_name }}-${{ matrix.os_name }}-JRE.${{ matrix.ext }} --clobber

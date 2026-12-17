@@ -17,14 +17,25 @@ import com.fasterxml.jackson.databind.JsonNode;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.node.ObjectNode;
 
+import java.util.Set;
+import java.util.HashSet;
+import java.io.InputStream;
+import java.nio.file.Files;
+
+import javax.swing.JOptionPane;
+
 import javax.swing.Timer;
 import java.awt.*;
 import java.io.*;
+
+import java.nio.charset.StandardCharsets;
+import java.nio.file.StandardCopyOption;
 import java.nio.ByteBuffer;
 import java.nio.ByteOrder;
 import java.nio.channels.FileChannel;
 import java.nio.file.*;
 import java.util.*;
+import java.util.List;
 
 public class GameInfo {
 	//Map list variables
@@ -35,14 +46,194 @@ public class GameInfo {
 	private BlConfig gameConfig;
 	private javax.swing.Timer autoSaveTimer;
 	private static final boolean GIRS_SPECIAL_MAP_SORT = false;
-	
+
+	private static File findDirectFile(File folder, String fileName) {
+		if (folder == null || !folder.isDirectory()) {
+			return null;
+		}
+		File file = new File(folder, fileName);
+		return file.isFile() ? file : null;
+	}
+	private static File findExecutable(File folder, boolean caveStoryPlusOnly) {
+		if (folder == null || !folder.isDirectory()) {
+			return null;
+		}
+		File[] files = folder.listFiles();
+		if (files == null) {
+			return null;
+		}
+		java.util.Arrays.sort(files, java.util.Comparator.comparing(File::getName,
+				String.CASE_INSENSITIVE_ORDER));
+		for (File file : files) {
+			if (!file.isFile() || !file.getName().toLowerCase().endsWith(".exe")) {
+				continue;
+			}
+			boolean isCaveStoryPlus =
+					file.getName().equalsIgnoreCase("CaveStory+.exe");
+			if (caveStoryPlusOnly == isCaveStoryPlus) {
+				return file;
+			}
+		}
+		return null;
+	}
+	private static File findFileByExtensionRecursively(File folder, String extension) {
+		if (folder == null || !folder.isDirectory())
+			return null;
+
+		File[] files = folder.listFiles();
+		if (files == null)
+			return null;
+		java.util.Arrays.sort(files, java.util.Comparator.comparing(
+				File::getName, String.CASE_INSENSITIVE_ORDER
+		));
+		for (File file : files) {
+			if (file.isFile() &&
+					file.getName().toLowerCase(java.util.Locale.ROOT)
+							.endsWith(extension.toLowerCase(java.util.Locale.ROOT))) {
+				return file;
+			}
+		}
+		for (File file : files) {
+			if (file.isDirectory()) {
+				File found = findFileByExtensionRecursively(file, extension);
+				if (found != null)
+					return found;
+			}
+		}
+		return null;
+	}
+	private static File findFileRecursively(File folder, String fileName) {
+		if (folder == null || !folder.isDirectory()) {
+			return null;
+		}
+		File[] files = folder.listFiles();
+		if (files == null) {
+			return null;
+		}
+		java.util.Arrays.sort(files, java.util.Comparator.comparing(File::getName,
+				String.CASE_INSENSITIVE_ORDER));
+		for (File file : files) {
+			if (file.isFile() && file.getName().equalsIgnoreCase(fileName)) {
+				return file;
+			}
+		}
+		for (File file : files) {
+			if (file.isDirectory()) {
+				File found = findFileRecursively(file, fileName);
+				if (found != null) {
+					return found;
+				}
+			}
+		}
+		return null;
+	}
+
 	private static final String entityInfo_head = "//num	short1	short2	long rect desc category\r\n" +
 			"// tab delimited\r\n" +
 			"//Contributors: Wistil (cannibalized CE's entity list)\r\n" +
 			"//		Noxid (most of entities 0-180 & some more)\r\n" +
 			"//		Carrotlord (rects for entities 180+)\r\n" + 
 			"//     Bombchu Link (updated and refreshed framerects.)\r\n";
-	
+
+	private void initializeDefaultList(String filename, String resourcePath) {
+		File configDir = new File(dataDir, ".miserysmagica");
+		File targetFile = new File(configDir, filename);
+		// Preserve existing Project Configuration.
+		if (targetFile.exists()) {
+			return;
+		}
+		try {
+			if (!configDir.exists() && !configDir.mkdirs()) {
+				throw new IOException("Could not create directory: " + configDir);
+			}
+			try (InputStream is = EditorApp.class.getResourceAsStream(resourcePath)) {
+				if (is == null) {
+					System.err.println("Missing bundled resource: " + resourcePath);
+					return;
+				}
+				Files.copy(is, targetFile.toPath());
+			}
+		} catch (IOException e) {
+			e.printStackTrace();
+		}
+	}
+
+	private Set<String> loadEventEnders() {
+		Set<String> rv = new HashSet<>();
+		File configDir = new File(dataDir, ".miserysmagica");
+		File endFile = new File(configDir, "endlist.txt");
+		configDir.mkdirs();
+		if (!endFile.exists()) {
+			String defaultResource;
+			if (getType() == MOD_TYPE.MOD_CS_PLUS_2011) {
+				defaultResource = "/ca/noxid/lab/rsrc/default_compat_endlist.txt";
+			} else if (getType() == MOD_TYPE.MOD_CS_PLUS_2026) {
+				defaultResource = "/ca/noxid/lab/rsrc/default_csplus_endlist.txt";
+			} else {
+				defaultResource = "/ca/noxid/lab/rsrc/default_endlist.txt";
+			}
+			try (InputStream in = getClass().getResourceAsStream(defaultResource)) {
+				if (in != null) {
+					Files.copy(in, endFile.toPath());
+				}
+			} catch (IOException err) {
+				err.printStackTrace();
+			}
+		}
+		try (Scanner sc = new Scanner(endFile)) {
+			while (sc.hasNextLine()) {
+				String line = sc.nextLine().trim();
+				if (!line.isEmpty()) {
+					rv.add(line);
+				}
+			}
+		} catch (IOException err) {
+			err.printStackTrace();
+		}
+		return rv;
+	}
+
+	private ArrayList<String> getMusicList() {
+		ArrayList<String> rv = new ArrayList<>();
+		File musicFile = new File(dataDir, ".miserysmagica/musiclist.txt"); // default musiclist is here
+		String defaultMusicList;
+		if (type == MOD_TYPE.MOD_CS_PLUS_2011) {
+			defaultMusicList = "/ca/noxid/lab/rsrc/default_compat_musiclist.txt";
+		} else if (type == MOD_TYPE.MOD_CS_PLUS_2026) {
+			defaultMusicList = "/ca/noxid/lab/rsrc/default_csplus_musiclist.txt";
+		} else {
+			defaultMusicList = "/ca/noxid/lab/rsrc/default_musiclist.txt";
+		}
+		if (!musicFile.exists()) {
+			try (InputStream is = EditorApp.class.getResourceAsStream(defaultMusicList)) {
+				if (is != null) {
+					musicFile.getParentFile().mkdirs();
+					Files.copy(is, musicFile.toPath());
+				}
+			} catch (IOException err) {
+				err.printStackTrace();
+			}
+		}
+		try (Scanner sc = new Scanner(musicFile)) {
+			while (sc.hasNext()) {
+				sc.nextInt();
+				String sfxName = sc.nextLine();
+				rv.add(sfxName);
+			}
+		} catch (FileNotFoundException err) {
+			StrTools.msgBox("Could not find musiclist.txt");
+		}
+		return rv;
+	}
+
+	public Set<String> getEventEnders() {
+		return eventEnders;
+	}
+
+	public ArrayList<String> getMusicListEntries() {
+		return musicList;
+	}
+
 	public BlConfig getConfig() {return gameConfig;}
 	
 	//public static int NUM_ENTITY_TYPE;
@@ -82,6 +273,10 @@ public class GameInfo {
 	private File autumnItemsFile;
 	private File autumnCharactersFile;
 
+	private final Set<String> eventEnders;
+
+	private ArrayList<String> musicList;
+
 	//getter and setter
 	public File getDataDirectory() {return dataDir;}
 
@@ -109,14 +304,19 @@ public class GameInfo {
 	public File getAutumnItemsFile() {return autumnItemsFile;}
 	public File getAutumnCharactersFile() {return autumnCharactersFile;}
 
-	public enum MOD_TYPE {MOD_CS, MOD_KS, MOD_CS_PLUS_2011, MOD_MR, MOD_GUXT, DUMMY, MOD_CS_PLUS_2026}
+	public enum MOD_TYPE {MOD_CS, MOD_KS, MOD_CS_PLUS_2011, MOD_MR, MOD_GUXT, DUMMY, MOD_CS_PLUS_2026, ORGVIEW, MOD_CS3D}
+
 	public MOD_TYPE type;
-	
-	public static final String[] sfxNames = loadSfxNames();
-	public static final String[] BackgroundTypeNames = loadBackgroundTypeNames();
-	public static final String[] NpcSizeNames = loadNpcSizeNames();
-	public static final String[] NpcSurfaceNames = loadNpcSurfaceNames();
-	public static final String[] MapBossesNames = loadMapBossesNames();
+
+	public MOD_TYPE getType() {
+		return type;
+	}
+
+	public final String[] sfxNames;
+	public final String[] BackgroundTypeNames;
+	public final String[] NpcSizeNames;
+	public final String[] NpcSurfaceNames;
+	public final String[] MapBossesNames;
 
 	public File getBase() {
 		return base;
@@ -124,6 +324,48 @@ public class GameInfo {
 
 	public GameInfo(File base) throws IOException {
 		this.base = base;
+		if (base.isDirectory()) {
+			File selectedFolder = base;
+			File rootFolder = selectedFolder;
+			File folderDataDir;
+			// Either the Mod Root or its Data folder to be selected.
+			if (selectedFolder.getName().equalsIgnoreCase("data")) {
+				folderDataDir = selectedFolder;
+				rootFolder = selectedFolder.getParentFile();
+			} else {
+				File childDataFolder = new File(selectedFolder, "data");
+				folderDataDir = childDataFolder.isDirectory()
+						? childDataFolder
+						: selectedFolder;
+			}
+			File stageTable = findDirectFile(folderDataDir, "stage.tbl");
+			File executableFile = findExecutable(rootFolder, true);
+			if (executableFile == null) {
+				executableFile = findExecutable(folderDataDir, true);
+			}
+			if (executableFile == null) {
+				executableFile = findExecutable(rootFolder, false);
+			}
+			if (executableFile == null) {
+				executableFile = findExecutable(folderDataDir, false);
+			}
+			File csmapFile = findFileByExtensionRecursively(folderDataDir, ".csmap");
+			File mrMapFile = findDirectFile(folderDataDir, "mrmap.bin");
+			// Detection Priority: stage.tbl, EXE, .csmap, mrmap.bin.
+			if (stageTable != null) {
+				base = stageTable;
+			} else if (executableFile != null) {
+				base = executableFile;
+			} else if (csmapFile != null) {
+				base = csmapFile;
+			} else if (mrMapFile != null) {
+				base = mrMapFile;
+			} else {
+				dataDir = folderDataDir;
+				type = MOD_TYPE.MOD_CS_PLUS_2011;
+			}
+		}
+
 		mapdataStore = new Vector<>();
 		categoryMap = new HashMap<>();
 		String defaultImageExt = ".pbm";
@@ -132,6 +374,13 @@ public class GameInfo {
 			dataDir = new File(base.getParent() + "/data"); //$NON-NLS-1$
 			defaultImageExt = ".1.png"; // TODO: Arbitrary resolutions
 			// We don't set 'executable' since we don't want patching.
+
+		//} else if (base.toString().endsWith("OrgView.exe")) { //$NON-NLS-1$
+			//type = MOD_TYPE.ORGVIEW;
+			//dataDir = base.getParentFile();
+			//defaultImageExt = null;
+			//executable = new CSExe(base); //can fix swdata
+			//getExeData(executable);
 		} else if (base.toString().endsWith(".exe")) { //$NON-NLS-1$
 			dataDir = new File(base.getParent() + "/data"); //$NON-NLS-1$
 			if (dataDir.list(new FileSuffixFilter("stprj")).length > 0) {
@@ -142,22 +391,49 @@ public class GameInfo {
 			} else {
 				type = MOD_TYPE.MOD_CS;
 				try {
-                    executable = new CSExe(base); //can fix swdata
+					File configFolder = new File(dataDir, ".miserysmagica");
+
+					gameConfig = new BlConfig(configFolder, type, dataDir);
+
+					File ini = new File(configFolder, "mis.ini");
+					executable = new CSExe(base, dataDir);//can fix swdata
                     getExeData(executable);
 					if (EditorApp.EDITOR_BITMAP_MODE == 1)
 						defaultImageExt = ".png";
 					else
-						defaultImageExt = ".bmp";
+						if (pbm)
+							defaultImageExt = ".pbm";
+						else if (bmp)
+							defaultImageExt = ".bmp";
                 } catch (Exception ioe) {
 				    ioe.printStackTrace();
                     StrTools.msgBox(Messages.getString("GameInfo.95")); //$NON-NLS-1$
-                    // executable may be null.
                 }
 			}
 		} else if (base.toString().endsWith(".tbl")){ //$NON-NLS-1$
-			type = MOD_TYPE.MOD_CS_PLUS_2011;
 			dataDir = base.getParentFile();
-			defaultImageExt = ".bmp";
+			File msamerica = new File(dataDir, "splash_nis_01.tga");
+			File nicalisFile = new File(dataDir, "Nicalis.bmp");
+			File csdhorencoreFile = new File(dataDir, "texture_sizes.json");
+			File nintendobuttons = new File(dataDir, "nintendobuttons.tex");
+
+			if (nicalisFile.exists()) {
+				defaultImageExt = ".bmp";
+				type = MOD_TYPE.MOD_CS_PLUS_2011;
+			} else if (csdhorencoreFile.exists()) {
+				defaultImageExt = ".png";
+				type = MOD_TYPE.MOD_CS_PLUS_2011;
+			} else if (msamerica.exists()) {
+				// type = MOD_TYPE.MOD_CS3D;
+				type = MOD_TYPE.MOD_CS_PLUS_2011;
+				defaultImageExt = ".pbm";
+			} else if (nintendobuttons.exists()) {
+				type = MOD_TYPE.MOD_CS_PLUS_2011;
+				defaultImageExt = ".tex";
+			} else {
+				defaultImageExt = ".bmp";
+				type = MOD_TYPE.MOD_CS_PLUS_2011;
+			}
 		} else if (base.toString().endsWith(".bin")) { //$NON-NLS-1$
 			if (base.getName().equals("mrmap.bin")) { //$NON-NLS-1$
 				//moustache
@@ -182,6 +458,13 @@ public class GameInfo {
 				defaultImageExt = ".png";
 			else
 				defaultImageExt = ".bmp";
+		} else if (base.toString().endsWith(".pxm")) { //$NON-NLS-1$
+			type = MOD_TYPE.MOD_CS_PLUS_2011;
+			dataDir = base.getParentFile().getParentFile();
+			if (EditorApp.EDITOR_BITMAP_MODE == 1)
+				defaultImageExt = ".png";
+			else
+				defaultImageExt = ".bmp";
 		} else if (base.toString().endsWith(".csmap")) { //$NON-NLS-1$
 			type = MOD_TYPE.MOD_CS;
 			dataDir = base.getParentFile().getParentFile();
@@ -189,9 +472,34 @@ public class GameInfo {
 				defaultImageExt = ".png";
 			else
 				defaultImageExt = ".bmp";
+		} else if (base.isDirectory()) {
+			type = MOD_TYPE.MOD_CS_PLUS_2011;
+			if (EditorApp.EDITOR_BITMAP_MODE == 1)
+				defaultImageExt = ".png";
+			else
+				defaultImageExt = ".bmp";
 		}
-        File configFolder = new File(dataDir,".dogstudio");
-        gameConfig = new BlConfig(configFolder, type, dataDir);
+		File configFolder = new File(dataDir, ".miserysmagica");
+		gameConfig = new BlConfig(configFolder, type, dataDir);
+
+		eventEnders = loadEventEnders();
+
+		initializeDefaultList("endlist.txt", "/ca/noxid/lab/rsrc/default_endlist.txt");
+		initializeDefaultList("mapBosses.txt", "/ca/noxid/lab/rsrc/default_mapBosses.txt");
+		initializeDefaultList("backgroundTypes.txt", "/ca/noxid/lab/rsrc/default_backgroundTypes.txt");
+
+		MapBossesNames = loadMapBossesNames();
+
+		BackgroundTypeNames = loadBackgroundTypeNames();
+
+		sfxNames = loadSfxNames();
+
+		NpcSizeNames = loadNpcSizeNames(dataDir);
+
+		NpcSurfaceNames = loadNpcSurfaceNames(dataDir);
+
+		musicList = getMusicList();
+
 		String imageExtension = gameConfig.getImageExtension();
 		if (".pbm".equals(imageExtension))
 			gameConfig.setImageExtension((imageExtension = defaultImageExt));
@@ -284,95 +592,182 @@ public class GameInfo {
 			}
 		}			
 	}
-	private static String[] loadSfxNames() {
-		File sfxFile = new File("sfxList.txt"); //$NON-NLS-1$
-		String[] results = new String[0];
-		ArrayList<String> lineHolder = new ArrayList<>();
-		try {
-			Scanner sc = new Scanner(sfxFile);
-			//String currentLine;
-			while (sc.hasNextLine()) {
-				lineHolder.add(sc.nextLine());				
+
+	private String[] loadSfxNames() {
+		File configDir = new File(dataDir, ".miserysmagica");
+		File sfxFile = new File(configDir, "sfxList.txt");
+		configDir.mkdirs();
+		if (!sfxFile.exists()) {
+			try (InputStream in = getClass().getResourceAsStream(
+					"/ca/noxid/lab/rsrc/default_sfxList.txt")) {
+				if (in != null) {
+					Files.copy(in, sfxFile.toPath());
+				}
+			} catch (IOException err) {
+				err.printStackTrace();
 			}
-			sc.close();
-			results = lineHolder.toArray(new String[lineHolder.size()]);
+		}
+		ArrayList<String> lineHolder = new ArrayList<>();
+		try (Scanner sc = new Scanner(sfxFile)) {
+			while (sc.hasNextLine()) {
+				lineHolder.add(sc.nextLine());
+			}
 		} catch (FileNotFoundException err) {
-			StrTools.msgBox(Messages.getString("GameInfo.14")); //$NON-NLS-1$
-		}		
-		return results;
+			StrTools.msgBox(Messages.getString("GameInfo.14"));
+		}
+		return lineHolder.toArray(new String[0]);
 	}
 
-	private static String[] loadBackgroundTypeNames() {
-		File backgroundFile = new File("backgroundTypes.txt"); //$NON-NLS-1$
-		String[] results = new String[0];
-		ArrayList<String> lineHolder = new ArrayList<>();
+
+	private String[] loadBackgroundTypeNames() {
+		File configDir = new File(dataDir, ".miserysmagica");
+		File backgroundFile = new File(configDir, "backgroundTypes.txt");
+		configDir.mkdirs();
+		String defaultResource = type == MOD_TYPE.MOD_CS_PLUS_2026
+				? "/ca/noxid/lab/rsrc/default_csplus_backgroundTypes.txt"
+				: "/ca/noxid/lab/rsrc/default_backgroundTypes.txt";
 		try {
-			Scanner sc = new Scanner(backgroundFile);
-			//String currentLine;
-			while (sc.hasNextLine()) {
-				lineHolder.add(sc.nextLine());				
+			boolean copyDefault = !backgroundFile.exists();
+			if (type == MOD_TYPE.MOD_CS_PLUS_2026 && backgroundFile.exists()) {
+				List<String> existingLines = Files.readAllLines(
+						backgroundFile.toPath(), StandardCharsets.UTF_8);
+				try (InputStream in = getClass().getResourceAsStream(
+						"/ca/noxid/lab/rsrc/default_backgroundTypes.txt")) {
+
+					if (in != null) {
+						List<String> regularDefaults = new ArrayList<>(
+								new String(in.readAllBytes(), StandardCharsets.UTF_8)
+										.lines().toList());
+
+						if (existingLines.equals(regularDefaults)) {
+							copyDefault = true;
+						}
+					}
+				}
 			}
-			sc.close();
-			results = lineHolder.toArray(new String[lineHolder.size()]);
-		} catch (FileNotFoundException err) {
-			StrTools.msgBox(Messages.getString("GameInfo.Celia.1")); //$NON-NLS-1$
-		}		
-		return results;
+			if (copyDefault) {
+				try (InputStream in = getClass().getResourceAsStream(defaultResource)) {
+					if (in != null) {
+						Files.copy(
+								in,
+								backgroundFile.toPath(),
+								StandardCopyOption.REPLACE_EXISTING
+						);
+					}
+				}
+			}
+		} catch (IOException err) {
+			err.printStackTrace();
+		}
+		ArrayList<String> lineHolder = new ArrayList<>();
+		try (Scanner sc = new Scanner(backgroundFile, StandardCharsets.UTF_8)) {
+			while (sc.hasNextLine()) {
+				lineHolder.add(sc.nextLine());
+			}
+		} catch (IOException err) {
+			StrTools.msgBox(Messages.getString("GameInfo.Celia.1"));
+		}
+		return lineHolder.toArray(new String[0]);
 	}
 
-	private static String[] loadNpcSizeNames() {
-		File sizeFile = new File("npcSize.txt"); //$NON-NLS-1$
-		String[] results = new String[0];
-		ArrayList<String> lineHolder = new ArrayList<>();
-		try {
-			Scanner sc = new Scanner(sizeFile);
-			//String currentLine;
-			while (sc.hasNextLine()) {
-				lineHolder.add(sc.nextLine());				
+	private String[] loadNpcSizeNames(File dataDir) {
+		File configDir = new File(dataDir, ".miserysmagica");
+		File sizeFile = new File(configDir, "npcSize.txt");
+
+		configDir.mkdirs();
+		if (!sizeFile.exists()) {
+			try (InputStream in = GameInfo.class.getResourceAsStream(
+					"/ca/noxid/lab/rsrc/default_npcSize.txt")) {
+				if (in != null) {
+					Files.copy(in, sizeFile.toPath());
+				}
+			} catch (IOException e) {
+				e.printStackTrace();
 			}
-			sc.close();
-			results = lineHolder.toArray(new String[lineHolder.size()]);
+		}
+		ArrayList<String> lineHolder = new ArrayList<>();
+		try (Scanner sc = new Scanner(sizeFile)) {
+			while (sc.hasNextLine()) {
+				lineHolder.add(sc.nextLine());
+			}
 		} catch (FileNotFoundException err) {
 			StrTools.msgBox(Messages.getString("GameInfo.Celia.2")); //$NON-NLS-1$
-		}		
-		return results;
+		}
+		return lineHolder.toArray(new String[0]);
 	}
 
-	private static String[] loadNpcSurfaceNames() {
-		File surfaceFile = new File("npcSurfaceList.txt"); //$NON-NLS-1$
-		String[] results = new String[0];
-		ArrayList<String> lineHolder = new ArrayList<>();
-		try {
-			Scanner sc = new Scanner(surfaceFile);
-			//String currentLine;
-			while (sc.hasNextLine()) {
-				lineHolder.add(sc.nextLine());				
+	private String[] loadNpcSurfaceNames(File dataDir) {
+		File configDir = new File(dataDir, ".miserysmagica");
+		File surfaceFile = new File(configDir, "npcSurfaceList.txt");
+
+		configDir.mkdirs();
+		if (!surfaceFile.exists()) {
+			try (InputStream in = GameInfo.class.getResourceAsStream(
+					"/ca/noxid/lab/rsrc/default_npcSurfaceList.txt")) {
+				if (in != null) {
+					Files.copy(in, surfaceFile.toPath());
+				}
+			} catch (IOException e) {
+				e.printStackTrace();
 			}
-			sc.close();
-			results = lineHolder.toArray(new String[lineHolder.size()]);
+		}
+		ArrayList<String> lineHolder = new ArrayList<>();
+		try (Scanner sc = new Scanner(surfaceFile)) {
+			while (sc.hasNextLine()) {
+				lineHolder.add(sc.nextLine());
+			}
 		} catch (FileNotFoundException err) {
 			StrTools.msgBox(Messages.getString("GameInfo.Celia.3")); //$NON-NLS-1$
-		}		
-		return results;
+		}
+		return lineHolder.toArray(new String[0]);
 	}
 
-	private static String[] loadMapBossesNames() {
-		File bossFile = new File("mapBosses.txt"); //$NON-NLS-1$
-		String[] results = new String[0];
-		ArrayList<String> lineHolder = new ArrayList<>();
+	private String[] loadMapBossesNames() {
+		File configDir = new File(dataDir, ".miserysmagica");
+		File bossFile = new File(configDir, "mapBosses.txt");
+		configDir.mkdirs();
+		String defaultResource = type == MOD_TYPE.MOD_CS_PLUS_2026
+				? "/ca/noxid/lab/rsrc/default_csplus_mapBosses.txt"
+				: "/ca/noxid/lab/rsrc/default_mapBosses.txt";
 		try {
-			Scanner sc = new Scanner(bossFile);
-			//String currentLine;
-			while (sc.hasNextLine()) {
-				lineHolder.add(sc.nextLine());				
+			boolean copyDefault = !bossFile.exists();
+			// mapBosses fix for cs+26 because for some reason java kept pulled from freeware instead - Dr. Ragtime
+			if (type == MOD_TYPE.MOD_CS_PLUS_2026 && bossFile.exists()) {
+				List<String> existingLines = Files.readAllLines(bossFile.toPath());
+				try (InputStream in = getClass().getResourceAsStream(
+						"/ca/noxid/lab/rsrc/default_mapBosses.txt")) {
+					if (in != null) {
+						List<String> regularDefaults = new ArrayList<>(
+								new String(in.readAllBytes(), StandardCharsets.UTF_8)
+										.lines().toList());
+						if (existingLines.equals(regularDefaults)) {
+							copyDefault = true;
+						}
+					}
+				}
 			}
-			sc.close();
-			results = lineHolder.toArray(new String[lineHolder.size()]);
+			if (copyDefault) {
+				try (InputStream in = getClass().getResourceAsStream(defaultResource)) {
+					if (in != null) {
+						Files.copy(in, bossFile.toPath(),
+								StandardCopyOption.REPLACE_EXISTING);
+					}
+				}
+			}
+		} catch (IOException err) {
+			err.printStackTrace();
+		}
+		ArrayList<String> lineHolder = new ArrayList<>();
+		try (Scanner sc = new Scanner(bossFile)) {
+			while (sc.hasNextLine()) {
+				lineHolder.add(sc.nextLine());
+			}
 		} catch (FileNotFoundException err) {
-			StrTools.msgBox(Messages.getString("GameInfo.Celia.4")); //$NON-NLS-1$
-		}		
-		return results;
+			StrTools.msgBox(Messages.getString("GameInfo.Celia.4"));
+		}
+		return lineHolder.toArray(new String[0]);
 	}
+
 
 	public void loadImages(ResourceManager iMan) {
 		iMan.reloadImage(mycharFile, 1);
@@ -404,12 +799,22 @@ public class GameInfo {
 		}
 		return retVal;
 	}
-	
+
 	public File getScriptFile(int mapNum) {
 		Mapdata currentMap = mapdataStore.get(mapNum);
-		File script = new File(dataDir + File.separator + 
-				"Stage" + File.separator + currentMap.getFile() + ".tsc"); //$NON-NLS-1$ //$NON-NLS-2$
-		return ResourceManager.checkBase(script);
+		File script = new File(dataDir + File.separator
+				+ "Stage" + File.separator + currentMap.getFile() + ".tsc");
+		script = ResourceManager.checkBase(script);
+		if (script.exists()) {
+			return script;
+		}
+		File sjsScript = new File(dataDir + File.separator
+				+ "Stage" + File.separator + currentMap.getFile() + ".sjs"); // CS3D uses SJS
+		sjsScript = ResourceManager.checkBase(sjsScript);
+		if (sjsScript.exists()) {
+			return sjsScript;
+		}
+		return script;
 	}
 	
 	public File getScriptSource(int mapNum) {
@@ -1044,17 +1449,24 @@ public class GameInfo {
 			
 			//now read supplementary info from metadata file
 			File entityInfoFile = EditorConfigDialog.isAutumnalLabEnabled()
-					? new File("aut/entityInfo.txt") //$NON-NLS-1$
-					: new File(dataDir, ".dogstudio/entityInfo.txt"); //$NON-NLS-1$
+					? new File(dataDir, ".miserysmagica/aut_entityInfo.txt") //$NON-NLS-1$
+					: new File(dataDir, ".miserysmagica/entityInfo.txt"); //$NON-NLS-1$
 
 			if (!entityInfoFile.exists()) {
-				System.out.println("Loaded default entityInfo");
-
-				try (InputStream is = EditorApp.class.getResourceAsStream(
-						"/ca/noxid/lab/rsrc/default_entityInfo.txt")) {
-
-					if (is != null) {
-						Files.copy(is, entityInfoFile.toPath());
+				//System.out.println("Loaded default entityInfo");		no need to print this anymore - dr. ragtime
+				if (EditorConfigDialog.isAutumnalLabEnabled()) {
+					try (InputStream is = EditorApp.class.getResourceAsStream(
+							"/ca/noxid/lab/rsrc/default_aut_entityInfo.txt")) {
+						if (is != null) {
+							Files.copy(is, entityInfoFile.toPath());
+						}
+					}
+				} else {
+					try (InputStream is = EditorApp.class.getResourceAsStream(
+							"/ca/noxid/lab/rsrc/default_entityInfo.txt")) {
+						if (is != null) {
+							Files.copy(is, entityInfoFile.toPath());
+						}
 					}
 				}
 			}
@@ -1596,8 +2008,8 @@ public class GameInfo {
 	
 	public void saveEntityInfo() {
 		boolean autMode = EditorConfigDialog.isAutumnalLabEnabled();
-		File infoFile = autMode ? new File("aut/entityInfo.txt") : new File(dataDir, ".dogstudio/entityInfo.txt"); //$NON-NLS-1$ //$NON-NLS-2$
-		File backup   = autMode ? new File("aut/entityInfo_backup.txt") : new File(dataDir, ".dogstudio/entityInfo_backup.txt"); //$NON-NLS-1$ //$NON-NLS-2$
+		File infoFile = autMode ? new File(dataDir, ".miserysmagica/aut_entityInfo.txt") : new File(dataDir, ".miserysmagica/entityInfo.txt"); //$NON-NLS-1$ //$NON-NLS-2$
+		File backup   = autMode ? new File(dataDir, ".miserysmagica/aut_entityInfo_backup.txt") : new File(dataDir, ".miserysmagica/entityInfo_backup.txt"); //$NON-NLS-1$ //$NON-NLS-2$
 		if (autMode) {
 			infoFile.getParentFile().mkdirs();
 		}
@@ -1645,21 +2057,66 @@ public class GameInfo {
 		return "" + r.x + ":" + r.y + ":" + r.width + ":" + r.height;
 	}
 
-	private void getExeData(CSExe exe) throws IOException
-	{
+	private boolean pbm = false;
+
+	private boolean bmp = false;
+
+	private boolean imageex = false;
+
+	private void getExeData(CSExe exe) throws IOException {
 		final int imgStrOffset1 = 0x8C285;
 		final int imgStrOffset2 = 0x8C309;
 		final int imgStrOffset3 = 0x8C32D;
 		ByteBuffer imgExt = exe.read(imgStrOffset1, 4);
 		String extstr = new String(imgExt.array());
 		if (!extstr.equals(".bmp")) { //$NON-NLS-1$
-			StrTools.msgBox(Messages.getString("GameInfo.29") + extstr + Messages.getString("GameInfo.30")); //$NON-NLS-1$ //$NON-NLS-2$
-			imgExt.position(0);
-			imgExt.put(new byte[] {'.','b','m','p'});
-			exe.patch(imgExt, imgStrOffset1);
-			exe.patch(imgExt, imgStrOffset2);
-			exe.patch(imgExt, imgStrOffset3);
-			changeFileExt(dataDir, extstr, ".bmp"); //$NON-NLS-1$
+			if (imageex)
+				return;
+			File ini = new File(dataDir, ".miserysmagica/mis.ini");
+			if (ini.exists()) {
+				return;
+			}
+			int choice = JOptionPane.showOptionDialog(
+					null,
+					Messages.getString("GameInfo.29") + extstr +
+							Messages.getString("GameInfo.30") +
+							"\n\nWould you like to change the image extensions to .bmp?",
+					"Image Extension Patch",
+					JOptionPane.YES_NO_OPTION,
+					JOptionPane.QUESTION_MESSAGE,
+					null,
+					new String[] { "Apply Patch", "No" },
+					"Apply Patch"
+			);
+
+			if (choice == 0) {
+				bmp = true;
+				imageex = true;
+				imgExt.position(0);
+				imgExt.put(new byte[] {'.','b','m','p'});
+
+				exe.patch(imgExt, imgStrOffset1);
+				exe.patch(imgExt, imgStrOffset2);
+				exe.patch(imgExt, imgStrOffset3);
+
+				changeFileExt(dataDir, extstr, ".bmp"); //$NON-NLS-1$
+				if (!ini.exists()) {
+					gameConfig.setImageExtension(".bmp");
+					gameConfig.save();
+				}
+			}
+			else {
+				pbm = true;
+				imageex = true;
+				String defaultImageExt = ".pbm";
+				defaultImageExt = ".pbm";
+				imgExt.put(new byte[] {'.','p','b','m'});
+				changeFileExt(dataDir, extstr, ".pbm"); //$NON-NLS-1$
+				if (!ini.exists()) {
+					gameConfig.setImageExtension(".pbm");
+					gameConfig.save();
+				}
+			}
 		}
 	}
 	
@@ -1683,6 +2140,9 @@ public class GameInfo {
 	}
 
 	private void fillMapdata(File f) throws IOException {
+		if (f.isDirectory()) {
+			return;
+		}
 		if (type == MOD_TYPE.MOD_CS_PLUS_2026) {
 			ObjectMapper mapper = new ObjectMapper();
 
@@ -1731,6 +2191,16 @@ public class GameInfo {
 					mapdataStore.add(new Mapdata(i, dBuf, type, encoding));
 				inChan.close();
 				inStream.close();
+			//} else if (type == MOD_TYPE.ORGVIEW) { //OrvView type //$NON-NLS-1$
+				//if (executable == null) {
+					//executable failed to initialize
+					//StrTools.msgBox(Messages.getString("GameInfo.47")); //$NON-NLS-1$
+				//} else {
+					//standard OrgView App
+					//ByteBuffer bb = executable.loadMaps();
+					//for (int i = 0; i < executable.getMapdataSize(); i++)
+						//mapdataStore.add(new Mapdata(i, bb, type, encoding));
+				//}
 			} else if (f.getName().endsWith(".bin")) { //$NON-NLS-1$
 				// Possibly GIR/Noxid's "MR" engine. Sorry if I broke this with my meddling. - 20kdc
 			/*
@@ -1812,6 +2282,9 @@ public class GameInfo {
 			if (type == MOD_TYPE.MOD_CS_PLUS_2011) {
 				tblFile = new File(dataDir + "/stage.tbl"); //$NON-NLS-1$
 				mapdataSize = 229;
+			} else if (type == MOD_TYPE.MOD_CS3D) { //if type == KS
+				tblFile = new File(dataDir + "/stage.tbl"); //$NON-NLS-1$
+				mapdataSize = 116;
 			} else if (type == MOD_TYPE.MOD_KS) { //if type == KS
 				tblFile = new File(dataDir + "/dsmap.bin"); //$NON-NLS-1$
 				mapdataSize = 116;
@@ -1828,6 +2301,9 @@ public class GameInfo {
 				ByteBuffer dBuf;
 				int newPos;
 				if (type == MOD_TYPE.MOD_CS_PLUS_2011) {
+					dBuf = ByteBuffer.allocate(mapdataStore.size() * mapdataSize);
+					newPos = map * mapdataSize;
+				} else if (type == MOD_TYPE.MOD_CS3D) {
 					dBuf = ByteBuffer.allocate(mapdataStore.size() * mapdataSize);
 					newPos = map*mapdataSize;
 				} else {
@@ -2053,21 +2529,25 @@ public class GameInfo {
 		}
 		return nd;
 	}
-	
+
 	private void copyMapFiles(Mapdata src, Mapdata dest) {
 		String[] extArray = EditorConfigDialog.isAutumnalLabEnabled()
-				? new String[]{".pxm", ".pxe", ".tsc", ".cpxe"} //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$ //$NON-NLS-4$
-				: new String[]{".pxm", ".pxe", ".tsc"}; //$NON-NLS-1$ //$NON-NLS-2$ //$NON-NLS-3$
+				? new String[]{".pxm", ".pxe", ".tsc", ".sjs", ".cpxe"}
+				: new String[]{".pxm", ".pxe", ".tsc", ".sjs"};
+
 		File srcf, destf;
-		
+
 		try {
 			for (String s : extArray) {
-				srcf = new File(dataDir + "/Stage/" + src.getFile() + s); //$NON-NLS-1$
-				destf = new File(dataDir + "/Stage/" + dest.getFile() + s); //$NON-NLS-1$
-				if (srcf.exists()) copyFile(srcf, destf);
+				srcf = new File(dataDir + "/Stage/" + src.getFile() + s);
+				destf = new File(dataDir + "/Stage/" + dest.getFile() + s);
+
+				if (srcf.exists()) {
+					copyFile(srcf, destf);
+				}
 			}
 		} catch (IOException err) {
-			StrTools.msgBox(Messages.getString("GameInfo.44")); //$NON-NLS-1$
+			StrTools.msgBox(Messages.getString("GameInfo.44"));
 			err.printStackTrace();
 		}
 	}
@@ -2181,7 +2661,7 @@ public class GameInfo {
 			String sourcePath = dataDir + subDir + d.getFile() + ".tsc"; //$NON-NLS-1$
 			File sourceFile = new File(sourcePath);
 
-			String backupPath = dataDir + "/dog.studio/backup/" + d.getFile() + ".tsc";
+			String backupPath = dataDir + ".miserysmagica/backup/" + d.getFile() + ".tsc";
 
 			File backupFile = new File(backupPath);
 
@@ -2473,11 +2953,21 @@ public class GameInfo {
 	private LinkedList<File> CS_DEFAULT_FILES() {
 		LinkedList<File> flist = new LinkedList<>();
 		String imageExtension = gameConfig.getImageExtension();
+
 		flist.add(new File(dataDir + "/ArmsItem.tsc"));
+		flist.add(new File(dataDir + "/ArmsItem.sjs"));
+
 		flist.add(new File(dataDir + "/Credit.tsc"));
+		flist.add(new File(dataDir + "/Credit.sjs"));
+
 		flist.add(new File(dataDir + "/Head.tsc"));
+		flist.add(new File(dataDir + "/Head.sjs"));
+
 		flist.add(new File(dataDir + "/StageSelect.tsc"));
+		flist.add(new File(dataDir + "/StageSelect.sjs"));
+
 		flist.add(new File(dataDir + "/npc.tbl"));
+
 		flist.add(new File(dataDir + "/Face" + imageExtension));
 		flist.add(new File(dataDir + "/Loading" + imageExtension));
 		flist.add(new File(dataDir + "/TextBox" + imageExtension));
@@ -2493,6 +2983,7 @@ public class GameInfo {
 		flist.add(new File(dataDir + "/MyChar" + imageExtension));
 		flist.add(new File(dataDir + "/Npc/NpcRegu" + imageExtension));
 		flist.add(new File(dataDir + "/Npc/NpcSym" + imageExtension));
+
 		return flist;
 	}
 }

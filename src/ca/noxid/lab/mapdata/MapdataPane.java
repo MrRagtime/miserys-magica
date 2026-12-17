@@ -63,6 +63,7 @@ public class MapdataPane extends BgPanel implements ActionListener, Changeable {
 		Messages.getString("MapdataPane.16"), //$NON-NLS-1$
 		Messages.getString("MapdataPane.17"), //$NON-NLS-1$
 		Messages.getString("MapdataPane.18"), //$NON-NLS-1$
+		Messages.getString("MapdataPane.19"), //$NON-NLS-1$
 	};
 
 	private static final String[] lightingTypes = {
@@ -120,6 +121,7 @@ public class MapdataPane extends BgPanel implements ActionListener, Changeable {
 
 	private void addComponentsToPane(Container c, GameInfo i) {
 		BlConfig conf = i.getConfig();
+		exeData = i;
 		nameField = new UpdateTextField();
 		nameField.addActionListener(this);
 		nameField.setDocument(new LenLimitDoc(31));
@@ -143,10 +145,10 @@ public class MapdataPane extends BgPanel implements ActionListener, Changeable {
 		backgroundWater = new JComboBox<>(i.getBackgrounds());
 		backgroundWater.setSelectedItem(dat.getBGWater());
 		backgroundWater.addActionListener(this);
-		bgType = new JComboBox<>(GameInfo.BackgroundTypeNames);
+		bgType = new JComboBox<>(i.BackgroundTypeNames);
 		bgType.setSelectedIndex(dat.getScroll());
 		bgType.addActionListener(this);
-		bossType = new JComboBox<>(GameInfo.MapBossesNames);
+		bossType = new JComboBox<>(i.MapBossesNames);
 		bossType.setSelectedIndex(dat.getBoss());
 		bossType.addActionListener(this);
 		lightingList = new JComboBox<>(lightingTypes);

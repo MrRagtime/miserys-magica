@@ -18,3 +18,7 @@ text-color-bright=#dcdcdc
 selection-color=#640000
 button-color=#640000
 text-color-inactive=#880000
+
+msgpreview-col=#880000
+msgpreview-background=#000001
+msgpreview-border=#3c0000

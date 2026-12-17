@@ -1,5 +1,6 @@
 package ca.noxid.lab;
 
+import ca.noxid.lab.gameinfo.GameInfo;
 import ca.noxid.lab.discord.DiscordRpcHandler;
 import ca.noxid.lab.rsrc.ResourceManager;
 import ca.noxid.lab.script.TscCommand;
@@ -13,12 +14,18 @@ import javax.swing.event.ListSelectionListener;
 import java.awt.*;
 import java.awt.event.ActionEvent;
 import java.io.*;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.List;
 import java.util.prefs.Preferences;
 
+import java.io.File;
+
 public class EditorConfigDialog extends JDialog {
+
 	private static final long serialVersionUID = 1L;
+
+	private File projectDataDirectory = null;
 
 	private static final String PREF_PLAY_SFX = "play_sfx";
 	private static final String PREF_WARN_SCRIPT_ERRORS = "warn_script_errors";
@@ -141,6 +148,9 @@ public class EditorConfigDialog extends JDialog {
 	private JList<String> categoryList;
 	private JPanel contentPanel;
 	private ResourceManager iMan;
+
+	private final GameInfo gameInfo;
+
 	private CardLayout cardLayout;
 
 	private JList<String> tscCommandList;
@@ -155,7 +165,6 @@ public class EditorConfigDialog extends JDialog {
 	private boolean hasUnknownOperandTypes = false;
 
 	private boolean requiresRestart = false;
-
 	private void markRestartRequired() {
 		requiresRestart = true;
 	}
@@ -184,9 +193,15 @@ public class EditorConfigDialog extends JDialog {
 		return extended;
 	}
 
-	public EditorConfigDialog(Frame parent, ResourceManager iMan) {
+	public EditorConfigDialog(Frame parent, ResourceManager iMan, File projectDataDirectory) {
 		super(parent, "Editor Configuration", true);
 		this.iMan = iMan;
+		this.projectDataDirectory = projectDataDirectory;
+
+		this.gameInfo = parent instanceof EditorApp
+				? ((EditorApp) parent).getGameInfo()
+				: null;
+
 		if (ResourceManager.cursor != null) this.setCursor(ResourceManager.cursor);
 
 		setLayout(new BorderLayout());
@@ -366,6 +381,20 @@ public class EditorConfigDialog extends JDialog {
 		JCheckBox autumnalLabCheck = new JCheckBox("Autumnal Lab Mode");
 		autumnalLabCheck.setOpaque(false);
 		autumnalLabCheck.setSelected(isAutumnalLabEnabled());
+
+		// Only available when a Project is loaded due to a Bug with default_aut_entityinfo. - Dr. Ragtime
+		GameInfo gameInfo = null;
+
+		if (getParent() instanceof EditorApp) {
+			gameInfo = ((EditorApp) getParent()).getGameInfo();
+		}
+
+		autumnalLabCheck.setEnabled(
+				projectDataDirectory != null
+						&& gameInfo != null
+						&& gameInfo.type != GameInfo.MOD_TYPE.MOD_CS_PLUS_2026
+		);
+
 		autumnalLabCheck.addActionListener(e -> {
 			setAutumnalLabEnabled(autumnalLabCheck.isSelected());
 			markRestartRequired();
@@ -399,9 +428,11 @@ public class EditorConfigDialog extends JDialog {
 		JCheckBox DiscordLabel = new JCheckBox("Discord RPC");
 		DiscordLabel.setOpaque(false);
 		DiscordLabel.setSelected(isRPCEnabled());
-		DiscordLabel.addActionListener(e -> setRPCEnabled(DiscordLabel.isSelected()));
+		DiscordLabel.addActionListener(e -> {
+			setRPCEnabled(DiscordLabel.isSelected());
+			markRestartRequired();
+		});
 		panel.add(DiscordLabel, c);
-		markRestartRequired();
 
 		//idk
 		JPanel AutosavePanel = new JPanel();
@@ -955,6 +986,7 @@ public class EditorConfigDialog extends JDialog {
 		panel.setLayout(new BorderLayout());
 
 		DefaultListModel<String> model = new DefaultListModel<>();
+
 		loadSimpleList(filename, model);
 
 		if (filename.equals("endlist.txt")) endListModel = model;
@@ -997,56 +1029,80 @@ public class EditorConfigDialog extends JDialog {
 		return panel;
 	}
 
+
 	private void loadTscCommands() {
-		File fileToLoad = getEditorFile(isAutumnalLabEnabled() ? "aut/tsc_list.txt" : "tsc_list.txt");
+		File fileToLoad = getProjectTscListFile();
+		InputStream input = null;
 
-		try (BufferedReader br = new BufferedReader(new FileReader(fileToLoad))) {
-			String line;
-			boolean inCommands = false;
-			hasUnknownOperandTypes = false;
-			while ((line = br.readLine()) != null) {
-				if (line.startsWith("[CE_TSC]") || line.startsWith("[BL_TSC]")) {
-					inCommands = true;
-					continue;
-				}
-				if (inCommands && line.startsWith("[")) {
-					break;
-				}
-				if (inCommands && line.startsWith("<")) {
-					String[] parts = line.split("\\t");
-					if (parts.length >= 5) {
-						TscCommandData data = new TscCommandData();
-						data.name = parts[0];
-						data.ops = Integer.parseInt(parts[1]);
-						data.abb = parts[3];
-						data.desc = parts[4];
-						data.unknownIds = new boolean[6];
-						data.unknownRawIds = new char[6];
+		try {
+			if (fileToLoad != null && fileToLoad.exists()) {
+				input = new FileInputStream(fileToLoad);
+			} else {
+				input = EditorConfigDialog.class.getResourceAsStream(
+						"/ca/noxid/lab/rsrc/default_tsc_list.txt"
+				);
+			}
 
-						// Parse IDs
-						String idStr = parts[2];
-						data.ids = new String[6];
-						for (int i = 0; i < 6 && i < idStr.length(); i++) {
-							char c = idStr.charAt(i);
-							data.ids[i] = charToIdType(c);
-							if (i < data.ops && isUnknownOperandIdChar(c)) {
-								data.unknownIds[i] = true;
-								data.unknownRawIds[i] = c;
-								hasUnknownOperandTypes = true;
+			if (input == null) {
+				return;
+			}
+			try (BufferedReader br = new BufferedReader(
+					new InputStreamReader(input, java.nio.charset.StandardCharsets.UTF_8))) {
+				String line;
+				boolean inCommands = false;
+				hasUnknownOperandTypes = false;
+
+				while ((line = br.readLine()) != null) {
+					if (line.startsWith("[CE_TSC]") || line.startsWith("[BL_TSC]")) {
+						inCommands = true;
+						continue;
+					}
+
+					if (inCommands && line.startsWith("[")) {
+						break;
+					}
+
+					if (inCommands && line.startsWith("<")) {
+						String[] parts = line.split("\\t");
+
+						if (parts.length >= 5) {
+							TscCommandData data = new TscCommandData();
+							data.name = parts[0];
+							data.ops = Integer.parseInt(parts[1]);
+							data.abb = parts[3];
+							data.desc = parts[4];
+							data.unknownIds = new boolean[6];
+							data.unknownRawIds = new char[6];
+
+							String idStr = parts[2];
+							data.ids = new String[6];
+
+							for (int i = 0; i < 6 && i < idStr.length(); i++) {
+								char c = idStr.charAt(i);
+								data.ids[i] = charToIdType(c);
+
+								if (i < data.ops && isUnknownOperandIdChar(c)) {
+									data.unknownIds[i] = true;
+									data.unknownRawIds[i] = c;
+									hasUnknownOperandTypes = true;
+								}
 							}
-						}
-						for (int i = idStr.length(); i < 6; i++) {
-							data.ids[i] = "";
-						}
 
-						tscCommands.put(data.name, data);
+							for (int i = idStr.length(); i < 6; i++) {
+								data.ids[i] = "";
+							}
+
+							tscCommands.put(data.name, data);
+						}
 					}
 				}
 			}
+
 		} catch (IOException e) {
 			e.printStackTrace();
 		}
 	}
+
 
 	private String charToIdType(char c) {
 		switch (c) {
@@ -1206,10 +1262,18 @@ public class EditorConfigDialog extends JDialog {
 	}
 
 	private void loadMusicList() {
-		File fileToLoad = new File("musiclist.txt");
-		
+		if (projectDataDirectory == null) {
+			return;
+		}
+		File configDir = new File(projectDataDirectory, ".miserysmagica");
+		File fileToLoad = new File(configDir, "musiclist.txt");
+
+		if (!fileToLoad.exists()) {
+			return;
+		}
 		try (BufferedReader br = new BufferedReader(new FileReader(fileToLoad))) {
 			String line;
+
 			while ((line = br.readLine()) != null) {
 				if (!line.trim().isEmpty()) {
 					musicListModel.addElement(line);
@@ -1219,10 +1283,24 @@ public class EditorConfigDialog extends JDialog {
 			e.printStackTrace();
 		}
 	}
-	
+
 	private void loadSfxList() {
-		File fileToLoad = new File("sfxList.txt");
-		
+		if (projectDataDirectory == null) {
+			return;
+		}
+		File configDir = new File(projectDataDirectory, ".miserysmagica");
+		File fileToLoad = new File(configDir, "sfxList.txt");
+		configDir.mkdirs();
+		if (!fileToLoad.exists()) {
+			try (InputStream in = EditorConfigDialog.class.getResourceAsStream(
+					"/ca/noxid/lab/rsrc/default_sfxList.txt")) {
+				if (in != null) {
+					Files.copy(in, fileToLoad.toPath());
+				}
+			} catch (IOException e) {
+				e.printStackTrace();
+			}
+		}
 		try (BufferedReader br = new BufferedReader(new FileReader(fileToLoad))) {
 			String line;
 			while ((line = br.readLine()) != null) {
@@ -1234,12 +1312,71 @@ public class EditorConfigDialog extends JDialog {
 			e.printStackTrace();
 		}
 	}
-	
+
+
 	private void loadSimpleList(String filename, DefaultListModel<String> model) {
-		File fileToLoad = new File(filename);
-		
+
+		File fileToLoad = null;
+
+		if (projectDataDirectory != null) {
+			File projectFile = new File(
+					new File(projectDataDirectory, ".miserysmagica"),
+					filename
+			);
+			if (projectFile.exists()) {
+				fileToLoad = projectFile;
+			}
+		}
+
+		if ("backgroundTypes.txt".equals(filename) && projectDataDirectory != null) {
+
+			String resource = this.gameInfo != null
+					&& this.gameInfo.type == GameInfo.MOD_TYPE.MOD_CS_PLUS_2026
+					? "/ca/noxid/lab/rsrc/default_csplus_backgroundTypes.txt"
+					: "/ca/noxid/lab/rsrc/default_backgroundTypes.txt";
+
+			if (fileToLoad == null) {
+				try (InputStream in = EditorConfigDialog.class.getResourceAsStream(resource)) {
+
+					if (in == null) {
+						throw new IOException("Missing resource: " + resource);
+					}
+
+					try (BufferedReader br = new BufferedReader(
+							new InputStreamReader(in, java.nio.charset.StandardCharsets.UTF_8))) {
+
+						String line;
+						while ((line = br.readLine()) != null) {
+							if (!line.trim().isEmpty()) {
+								model.addElement(line);
+							}
+						}
+					}
+
+				} catch (IOException e) {
+					JOptionPane.showMessageDialog(
+							this,
+							e.getMessage(),
+							"Background Types Loading Error",
+							JOptionPane.ERROR_MESSAGE
+					);
+				}
+				return;
+			}
+		}
+		if (fileToLoad == null) {
+
+			File editorFile = getEditorFile(".miserysmagica/" + filename);
+
+			if (editorFile.exists()) {
+				fileToLoad = editorFile;
+			} else {
+				return;
+			}
+		}
 		try (BufferedReader br = new BufferedReader(new FileReader(fileToLoad))) {
 			String line;
+
 			while ((line = br.readLine()) != null) {
 				if (!line.trim().isEmpty()) {
 					model.addElement(line);
@@ -1249,22 +1386,43 @@ public class EditorConfigDialog extends JDialog {
 			e.printStackTrace();
 		}
 	}
-	
+
 	private void saveAllChanges() {
 		try {
 			saveTscCommands();
 			saveMusicList();
 			saveSfxList();
-			saveSimpleList("endlist.txt", endListModel);
-			saveSimpleList("mapBosses.txt", mapBossListModel);
-			saveSimpleList("backgroundTypes.txt", bgTypeListModel);
+			if (projectDataDirectory != null) {
+				saveSimpleList("endlist.txt", endListModel);
+				saveSimpleList("mapBosses.txt", mapBossListModel);
+				saveSimpleList("backgroundTypes.txt", bgTypeListModel);
+			}
 		} catch (IOException e) {
 			e.printStackTrace();
-			JOptionPane.showMessageDialog(this, "Error saving changes: " + e.getMessage(), "Error", JOptionPane.ERROR_MESSAGE);
+			JOptionPane.showMessageDialog(
+					this,
+					"Error saving changes: " + e.getMessage(),
+					"Error",
+					JOptionPane.ERROR_MESSAGE
+			);
 		}
 	}
-	
+
+	private File getProjectTscListFile() {
+		if (projectDataDirectory != null) {
+			return new File(
+					projectDataDirectory,
+					".miserysmagica/tsc_list.txt"
+			);
+		}
+		return null;
+	}
+
 	private void saveTscCommands() throws IOException {
+		if (projectDataDirectory == null) {
+			return;
+		}
+		File fileToLoad = getProjectTscListFile();
 		for (TscCommandData data : tscCommands.values()) {
 			if (data.name == null || data.name.trim().isEmpty()) {
 				throw new IOException("Command has empty name");
@@ -1285,10 +1443,11 @@ public class EditorConfigDialog extends JDialog {
 		
 		List<String> sortedCommands = new ArrayList<>(tscCommands.keySet());
 		Collections.sort(sortedCommands);
-		boolean autMode = isAutumnalLabEnabled();
-		File targetFile = getEditorFile(autMode ? "aut/tsc_list.txt" : "tsc_list.txt");
-		if (autMode) targetFile.getParentFile().mkdirs();
-		
+		File targetFile = getProjectTscListFile();
+		File parentDir = targetFile.getParentFile();
+		if (!parentDir.exists() && !parentDir.mkdirs()) {
+			throw new IOException("Could not create TSC configuration directory.");
+		}
 		List<String> header = new ArrayList<>();
 		String headerTag = null;
 		
@@ -1333,9 +1492,16 @@ public class EditorConfigDialog extends JDialog {
 			}
 		}
 	}
-	
+
 	private void saveMusicList() throws IOException {
-		File targetFile = getEditorFile("musiclist.txt");
+		if (projectDataDirectory == null) {
+			return;
+		}
+		File configDir = new File(projectDataDirectory, ".miserysmagica");
+		if (!configDir.exists() && !configDir.mkdirs()) {
+			throw new IOException("Could not create configuration directory.");
+		}
+		File targetFile = new File(configDir, "musiclist.txt");
 		try (BufferedWriter bw = new BufferedWriter(new FileWriter(targetFile))) {
 			for (int i = 0; i < musicListModel.size(); i++) {
 				bw.write(musicListModel.get(i));
@@ -1343,9 +1509,15 @@ public class EditorConfigDialog extends JDialog {
 			}
 		}
 	}
-	
+
 	private void saveSfxList() throws IOException {
-		File targetFile = getEditorFile("sfxList.txt");
+		if (projectDataDirectory == null) {
+			return;
+		}
+		File configDir = new File(projectDataDirectory, ".miserysmagica");
+		File targetFile = new File(configDir, "sfxList.txt");
+
+		configDir.mkdirs();
 		try (BufferedWriter bw = new BufferedWriter(new FileWriter(targetFile))) {
 			for (int i = 0; i < sfxListModel.size(); i++) {
 				bw.write(sfxListModel.get(i));
@@ -1353,9 +1525,24 @@ public class EditorConfigDialog extends JDialog {
 			}
 		}
 	}
-	
+
 	private void saveSimpleList(String filename, DefaultListModel<String> model) throws IOException {
-		File targetFile = getEditorFile(filename);
+
+		if (projectDataDirectory == null) {
+			throw new IOException("Project data directory is null!");
+		}
+
+		File configDir = new File(projectDataDirectory, ".miserysmagica");
+
+
+		if (!configDir.exists() && !configDir.mkdirs()) {
+			throw new IOException("Could not create configuration directory: " + configDir);
+		}
+
+		File targetFile = new File(configDir, filename);
+
+
+
 		try (BufferedWriter bw = new BufferedWriter(new FileWriter(targetFile))) {
 			for (int i = 0; i < model.size(); i++) {
 				bw.write(model.get(i));

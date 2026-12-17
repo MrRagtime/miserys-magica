@@ -30,8 +30,11 @@ import java.awt.event.*;
 import java.awt.image.BufferedImage;
 import java.awt.image.RasterFormatException;
 import java.io.*;
+import java.io.InputStream;
 import java.nio.ByteBuffer;
+import java.nio.file.Files;
 import java.nio.channels.FileChannel;
+import java.nio.file.Files;
 import java.util.*;
 import java.util.List;
 
@@ -52,13 +55,12 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 	public static final String STYLE_UNKNOWN = "unknown";
 	private static final String SET_KEY = "set key"; //$NON-NLS-1$
 	private static final String SET_VALUE = "set value"; //$NON-NLS-1$
-	private static Vector<TscCommand> commandInf = getCommands();
+	private static Vector<TscCommand> commandInf = new Vector<>();
 	private static List<Color> colorPresetColors = new ArrayList<>();
 	private static List<String> colorPresetNames = new ArrayList<>();
-	private static List<String> musicList = getMusicList();
-	private static List<String> sfxList = getSfxList();
-	private static List<String> equipList = getEquipList();
-	private static Set<String> eventEnders = loadEventEnders();
+	private List<String> musicList;
+	private List<String> sfxList;
+	private List<String> equipList;
 	static {
 		if (EditorApp.isColorAndKeyEnabled()) {
 			loadColorPresets();
@@ -75,10 +77,15 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 	private static JPanel commandListExtras;
 	private static TscPane lastFocus;
 	private GameInfo exeDat;
+	private GameInfo inf;
 	private ResourceManager rm;
 	private File scriptFile;
+	private File dataDir;
 	private File srcFile;
 	private int mapNum;
+
+	//getter and setter
+	public File getDataDirectory() {return dataDir;}
 
 	private boolean changed;
 	private boolean justSaved = false;
@@ -98,7 +105,18 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 	}
 
 	public TscPane(GameInfo inf, int num, EditorApp p, ResourceManager iMan) {
-		exeDat = inf;
+		this.inf = inf;
+		this.exeDat = inf;
+
+		this.equipList = getEquipList(
+				exeDat.getDataDirectory(),
+				exeDat.getType()
+		);
+
+		this.sfxList = getSfxList(exeDat.getDataDirectory());
+
+		initCommands(inf.getDataDirectory(), inf.getType());
+		musicList = inf.getMusicListEntries();
 		rm = iMan;
 		mapNum = num;
 		if (ResourceManager.cursor != null) {
@@ -124,13 +142,15 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 	public TscPane(GameInfo inf, Mapdata mapdat, EditorApp p,
 			ResourceManager iMan) {
 		rm = iMan;
-		exeDat = inf;
+		this.inf = inf;
+		this.exeDat = inf;
+		initCommands(inf.getDataDirectory(), inf.getType());
 		if (ResourceManager.cursor != null) {
 			this.setCursor(ResourceManager.cursor);
 		}
 		File dir = exeDat.getDataDirectory();
 		saveSource = exeDat.getConfig().getUseScriptSource();
-		scriptFile = new File(dir + "/Stage/" + mapdat.getFile() + ".tsc"); //$NON-NLS-1$ //$NON-NLS-2$
+		scriptFile = new File(dir + "/Stage/" + mapdat.getFile() + ".sjs"); //$NON-NLS-1$ //$NON-NLS-2$
 		srcFile = new File(dir + "/Stage/ScriptSource/" + mapdat.getFile() + ".txt"); //$NON-NLS-1$ //$NON-NLS-2$
 		//init
 		initActions(iMan);
@@ -143,7 +163,9 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 	}
 
 	public TscPane(GameInfo inf, File tscFile, ResourceManager iMan) {
-		exeDat = inf;
+		this.inf = inf;
+		this.exeDat = inf;
+		initCommands(inf.getDataDirectory(), inf.getType());
 		rm = iMan;
 		saveSource = exeDat.getConfig().getUseScriptSource();
 		scriptFile = tscFile;
@@ -299,7 +321,8 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 			public void actionPerformed(ActionEvent e) {
 				try {
 					if (undoManager.canUndo()) undoManager.undo();
-				} catch (CannotUndoException ignored) {}
+				} catch (CannotUndoException ignored) {
+				}
 			}
 		});
 		this.getInputMap(JComponent.WHEN_FOCUSED).put(KeyStroke.getKeyStroke(KeyEvent.VK_Y, InputEvent.CTRL_DOWN_MASK), "tsc-redo");
@@ -309,7 +332,8 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 			public void actionPerformed(ActionEvent e) {
 				try {
 					if (undoManager.canRedo()) undoManager.redo();
-				} catch (CannotRedoException ignored) {}
+				} catch (CannotRedoException ignored) {
+				}
 			}
 		});
 
@@ -334,35 +358,47 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 
 			@Override
 			public void focusLost(FocusEvent arg0) {
-				// nothing				
+				// nothing
 			}
 		});
 
 		this.addCaretListener(new CaretListener() {
 			@Override
 			public void caretUpdate(CaretEvent eve) {
-				if (commandList.isVisible()) {
-					JTextPane area = (JTextPane) eve.getSource();
-					int cPos = eve.getDot();
-					//weed out carriage return characters
-					String txt = area.getText();
-					if (txt == null) {
-						return;
-					}
-					txt = txt.replace("\r", ""); //$NON-NLS-1$ //$NON-NLS-2$
-					String searchTxt = txt.substring(0, cPos);
-					int tagPos = searchTxt.lastIndexOf('<');
-					if (tagPos < 0) {
-						lastTagPos = -1;
-						return;
-					}
-					if ((txt.length() - tagPos >= 4)) {
-						String tag = txt.substring(tagPos, tagPos + 4);
-						int index = commandList.getNextMatch(tag, 0, Position.Bias.Forward);
+				if (!commandList.isVisible() || commandList.getModel().getSize() == 0) {
+					return;
+				}
+				JTextPane area = (JTextPane) eve.getSource();
+				int cPos = eve.getDot();
+
+				String txt = area.getText();
+				if (txt == null || cPos <= 0 || cPos > txt.length()) {
+					return;
+				}
+				// Weed out carriage return characters
+				txt = txt.replace("\r", "");
+				if (cPos > txt.length()) {
+					cPos = txt.length();
+				}
+				String searchTxt = txt.substring(0, cPos);
+				int tagPos = searchTxt.lastIndexOf('<');
+
+				if (tagPos < 0 || txt.length() - tagPos < 4) {
+					lastTagPos = -1;
+					return;
+				}
+				String tag = txt.substring(tagPos, tagPos + 4);
+				try {
+					int index = commandList.getNextMatch(
+							tag, 0, Position.Bias.Forward
+					);
+					if (index >= 0) {
 						commandList.setSelectedIndex(index);
 						lastTagPos = tagPos;
-						setCommandExtras(index, txt.substring(tagPos, txt.length()));
+						setCommandExtras(index, txt.substring(tagPos));
 					}
+				} catch (IllegalArgumentException ignored) {
+					lastTagPos = -1;
 				}
 			}
 		});
@@ -372,7 +408,9 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 
 		commandListExtras.removeAll();
 		TscCommand selCom;
-		if (commandInf != null && commandInf.size() != 0 && commandIndex >= 0) {
+		if (commandInf != null
+				&& commandIndex >= 0
+				&& commandIndex < commandInf.size()) {
 			selCom = commandInf.elementAt(commandIndex);
 		} else {
 			commandListExtras.revalidate();
@@ -890,22 +928,51 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 			Mapdata md = null;
 			try {
 				md = exeDat.getMapdata(mapNum);
-			} catch(Exception e) {
+			} catch (Exception e) {
+				break;
+			}
+			if (md == null) {
 				break;
 			}
 			BlConfig conf = exeDat.getConfig();
-			BufferedImage tileImg = rm.getImg(new File(exeDat.getDataDirectory() + "/Stage/Prt" +  //$NON-NLS-1$
-					md.getTileset() + exeDat.getImgExtension()));
+			File tilesetFile = new File(exeDat.getDataDirectory() + "/Stage/Prt"
+					+ md.getTileset() + exeDat.getImgExtension());
+			BufferedImage tileImg = rm.getImg(tilesetFile);
+			// Do not attempt to crop a missing Tileset.
+			if (tileImg == null) {
+				System.err.println("[TSC Extras] Could not load tileset: "
+						+ tilesetFile.getAbsolutePath());
+				jp.add(new JLabel("Tileset image not found"));
+				break;
+			}
 			int setWidth = conf.getTilesetWidth();
-			if (setWidth <= 0) setWidth = tileImg.getWidth() / conf.getTileSize();
 			int srcScale = conf.getTileSize();
+			if (srcScale <= 0) {
+				break;
+			}
+			if (setWidth <= 0) {
+				setWidth = tileImg.getWidth() / srcScale;
+			}
+			if (setWidth <= 0) {
+				break;
+			}
 			int sourceX = (fArgNum % setWidth) * srcScale;
 			int sourceY = (fArgNum / setWidth) * srcScale;
+			// Makes sure the requested Tile is inside the Image.
+			if (sourceX < 0 || sourceY < 0
+					|| sourceX + srcScale > tileImg.getWidth()
+					|| sourceY + srcScale > tileImg.getHeight()) {
+				jp.add(new JLabel("Invalid tile index"));
+				break;
+			}
 			try {
-				JLabel label = new JLabel(new ImageIcon(tileImg.getSubimage(sourceX, sourceY, srcScale, srcScale)));
+				JLabel label = new JLabel(new ImageIcon(
+						tileImg.getSubimage(sourceX, sourceY, srcScale, srcScale)));
 				label.setBackground(Color.black);
 				jp.add(label);
-			} catch (RasterFormatException ignored) {}
+			} catch (RasterFormatException ignored) {
+				// Ignore Invalid Tile Previews...
+			}
 			break;
 		}
 		// Weapon
@@ -1163,11 +1230,16 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 		//rightPanel.setPreferredSize(new Dimension(140, 400));
 		//setup the right side even more
 		Vector<String> listData = new Vector<>();
+		if (commandInf != null) {
+			for (TscCommand newCommand : commandInf) {
+				listData.add(newCommand.commandCode + " - " + newCommand.name);
+			}
+		}
 		for (TscCommand newCommand : commandInf) {
 			listData.add(newCommand.commandCode + " - " + newCommand.name); //$NON-NLS-1$
 		}
 		Font f = new Font(Font.MONOSPACED, 0, 11);
-		
+
 		commandList = new BgList<>(listData, iMan.getImg(ResourceManager.rsrcBgWhite)); //$NON-NLS-1$
 		ListMan lm = new ListMan();
 		commandList.addListSelectionListener(lm);
@@ -1423,7 +1495,7 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 				} else {
 					def1.set(keyIndex, value);
 				}
-				
+
 				//System.out.println("setkey notlast");
 			}
 		} else if (ac.equals(SET_VALUE)) {
@@ -1467,15 +1539,22 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 		String finalText = Messages.getString("TscPane.34"); //$NON-NLS-1$
 		if (fileSize > 0) {
 			byte[] datArray = dataBuf.array();
-
-			// CS+2026 has unencrypted scripts.
-			if (format != GameInfo.MOD_TYPE.MOD_CS_PLUS_2026) {
+			String name = scriptFile.getName().toLowerCase();
+			boolean isTsc = name.endsWith(".tsc");
+			// CS+2026, 3DS, & eShop have unencrypted TSC scripts.
+			boolean unencryptedTsc =
+					format == GameInfo.MOD_TYPE.MOD_CS_PLUS_2026;
+			if (format == GameInfo.MOD_TYPE.MOD_CS_PLUS_2011) {
+				File dataDir = scriptFile.getParentFile().getParentFile();
+				File nintendoButtons = new File(dataDir, "nintendobuttons.tex");
+				unencryptedTsc = nintendoButtons.isFile();
+			}
+			// Only decrypts encrypted TSC files!!
+			if (isTsc && !unencryptedTsc && fileSize > 0) {
 				int cypher = dataBuf.get(fileSize / 2);
-				if (scriptFile.getName().endsWith(".tsc")) { //$NON-NLS-1$
-					for (int i = 0; i < fileSize; i++) {
-						if (i != fileSize / 2) {
-							datArray[i] -= cypher;
-						}
+				for (int i = 0; i < fileSize; i++) {
+					if (i != fileSize / 2) {
+						datArray[i] -= cypher;
 					}
 				}
 			}
@@ -1581,16 +1660,22 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 				}
 				byte[] stripArr = strippedScript.getBytes(exeDat.getConfig().getEncoding());
 				int fileSize = stripArr.length;
-				// CS+2026 has unencrypted scripts.
-				if (exeDat.type != GameInfo.MOD_TYPE.MOD_CS_PLUS_2026) {
-					if (fileSize > 0) {
-						int cypher = stripArr[fileSize / 2];
-						if (scriptFile.getName().endsWith(".tsc")) { //$NON-NLS-1$
-							for (int i = 0; i < fileSize; i++) {
-								if (i != fileSize / 2) {
-									stripArr[i] += cypher;
-								}
-							}
+				// CS+2026, 3DS, & eShop have unencrypted TSC scripts.
+				String name = scriptFile.getName().toLowerCase();
+				boolean isTsc = name.endsWith(".tsc");
+				boolean unencryptedTsc =
+						exeDat.type == GameInfo.MOD_TYPE.MOD_CS_PLUS_2026;
+				if (exeDat.type == GameInfo.MOD_TYPE.MOD_CS_PLUS_2011) {
+					File dataDir = scriptFile.getParentFile().getParentFile();
+					File nintendoButtons = new File(dataDir, "nintendobuttons.tex");
+					unencryptedTsc = nintendoButtons.isFile();
+				}
+				// Encrypt TSC files only if required encryption...
+				if (isTsc && !unencryptedTsc && fileSize > 0) {
+					int cypher = stripArr[fileSize / 2];
+					for (int i = 0; i < fileSize; i++) {
+						if (i != fileSize / 2) {
+							stripArr[i] += cypher;
 						}
 					}
 				}
@@ -1645,16 +1730,23 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 			}
 			byte[] stripArr = strippedScript.getBytes();
 			int fileSize = stripArr.length;
-			// CS+2026 has unencrypted scripts.
-			if (format != GameInfo.MOD_TYPE.MOD_CS_PLUS_2026) {
-				if (fileSize > 0) {
-					int cypher = stripArr[fileSize / 2];
-					if (dest.getName().endsWith(".tsc")) { //$NON-NLS-1$
-						for (int i = 0; i < fileSize; i++) {
-							if (i != fileSize / 2) {
-								stripArr[i] += cypher;
-							}
-						}
+			// CS+2026, 3DS, & eShop have unencrypted TSC scripts.
+			String name = dest.getName().toLowerCase();
+			boolean isTsc = name.endsWith(".tsc");
+			boolean unencryptedTsc =
+					format == GameInfo.MOD_TYPE.MOD_CS_PLUS_2026;
+			if (format == GameInfo.MOD_TYPE.MOD_CS_PLUS_2011) {
+				File dataDir = dest.getParentFile().getParentFile();
+				File nintendoButtons = new File(dataDir, "NintendoButtons.tex");
+				unencryptedTsc = nintendoButtons.isFile();
+			}
+			// Encrypt TSC files only if required encryption.
+			if (isTsc && !unencryptedTsc && fileSize > 0) {
+				int cypher = stripArr[fileSize / 2];
+
+				for (int i = 0; i < fileSize; i++) {
+					if (i != fileSize / 2) {
+						stripArr[i] += cypher;
 					}
 				}
 			}
@@ -1689,16 +1781,17 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 		}
 	}
 
-	private static Vector<TscCommand> getCommands() {
+	private static Vector<TscCommand> getCommands(File commandListFile) {
 		boolean advanced = true;
 		BufferedReader commandFile;
 		StreamTokenizer tokenizer;
 		Vector<TscCommand> retVal = new Vector<>();
+
 		try {
-			commandFile = new BufferedReader(new FileReader(getJarLocationFile("tsc_list.txt"))); //$NON-NLS-1$
+			commandFile = new BufferedReader(new FileReader(commandListFile));
 			tokenizer = new StreamTokenizer(commandFile);
 		} catch (FileNotFoundException e) {
-			StrTools.msgBox(Messages.getString("TscPane.11")); //$NON-NLS-1$
+			StrTools.msgBox(Messages.getString("TscPane.11"));
 			return retVal;
 		}
 
@@ -1815,6 +1908,43 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 		return retVal;
 	}
 
+
+	public static void initCommands(File dataDir, GameInfo.MOD_TYPE type) {
+		File configDir = new File(dataDir, ".miserysmagica");
+		File commandListFile = new File(configDir, "tsc_list.txt");
+		configDir.mkdirs();
+		String defaultResource;
+		if (EditorConfigDialog.isAutumnalLabEnabled()) {
+			defaultResource = "/ca/noxid/lab/rsrc/default_aut_tsc_list.txt";
+		} else if (type == GameInfo.MOD_TYPE.MOD_CS_PLUS_2011) {
+			defaultResource = "/ca/noxid/lab/rsrc/default_compat_tsc_list.txt";
+		} else if (type == GameInfo.MOD_TYPE.MOD_CS_PLUS_2026) {
+			defaultResource = "/ca/noxid/lab/rsrc/default_csplus_tsc_list.txt";
+		} else {
+			defaultResource = "/ca/noxid/lab/rsrc/default_tsc_list.txt";
+		}
+		if (!commandListFile.exists()) {
+			try {
+				if (!configDir.exists() && !configDir.mkdirs()) {
+					throw new IOException("Could not create configuration directory.");
+				}
+				try (InputStream input = TscPane.class.getResourceAsStream(defaultResource)) {
+					if (input == null) {
+						throw new IOException("Could not find resource: " + defaultResource);
+					}
+					Files.copy(input, commandListFile.toPath());
+				}
+			} catch (IOException e) {
+				e.printStackTrace();
+				StrTools.msgBox("Could not initialize the TSC command list.");
+				return;
+			}
+		}
+		// Load the commands
+		commandInf = getCommands(commandListFile);
+	}
+
+
 	private static void loadColorPresets() {
 		colorPresetColors.clear();
 		colorPresetNames.clear();
@@ -1855,70 +1985,90 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 		}
 	}
 
-	private static ArrayList<String> getMusicList() {
+	private static ArrayList<String> getSfxList(File dataDir) {
 		ArrayList<String> rv = new ArrayList<>();
-		try {
-			Scanner sc = new Scanner(getJarLocationFile("musiclist.txt"));
-			while (sc.hasNext()) {
-				sc.nextInt();
-				String sfxName = sc.nextLine();
-				rv.add(sfxName);
+		File configDir = new File(dataDir, ".miserysmagica");
+		File sfxFile = new File(configDir, "sfxList.txt");
+		configDir.mkdirs();
+		if (!sfxFile.exists()) {
+			try (InputStream in = TscPane.class.getResourceAsStream(
+					"/ca/noxid/lab/rsrc/default_sfxList.txt")) {
+				if (in != null) {
+					Files.copy(in, sfxFile.toPath());
+				}
+			} catch (IOException err) {
+				err.printStackTrace();
 			}
-			sc.close();
-		} catch (FileNotFoundException err) {
-			StrTools.msgBox("Could not find musiclist.txt");
 		}
-		return rv;
-	}
-
-	private static ArrayList<String> getSfxList() {
-		ArrayList<String> rv = new ArrayList<>();
-		try {
-			Scanner sc = new Scanner(getJarLocationFile("sfxList.txt"));
+		try (Scanner sc = new Scanner(sfxFile)) {
 			while (sc.hasNext()) {
 				sc.nextInt();
-				sc.next(); //disregard hyphen
+				sc.next();
 				String sfxName = sc.nextLine();
 				rv.add(sfxName);
 			}
-			sc.close();
 		} catch (FileNotFoundException err) {
 			StrTools.msgBox("Could not find sfxList.txt");
 		}
 		return rv;
 	}
 
-	private static ArrayList<String> getEquipList() {
+	private static ArrayList<String> getEquipList(
+			File dataDir, GameInfo.MOD_TYPE type) {
 		ArrayList<String> rv = new ArrayList<>();
-		try {
-			Scanner sc = new Scanner(getJarLocationFile("equipList.txt"));
-			while (sc.hasNext()) {
-				String sfxName = sc.nextLine();
-				rv.add(sfxName);
+		File configDir = new File(dataDir, ".miserysmagica");
+		File equipFile = new File(configDir, "equipList.txt");
+		configDir.mkdirs();
+		String defaultResource = type == GameInfo.MOD_TYPE.MOD_CS_PLUS_2026
+				? "/ca/noxid/lab/rsrc/default_csplus_equipList.txt"
+				: "/ca/noxid/lab/rsrc/default_equipList.txt";
+		if (!equipFile.exists()) {
+			try (InputStream in = TscPane.class.getResourceAsStream(defaultResource)) {
+				if (in != null) {
+					Files.copy(in, equipFile.toPath());
+				}
+			} catch (IOException err) {
+				err.printStackTrace();
 			}
-			sc.close();
+		}
+		try (Scanner sc = new Scanner(equipFile)) {
+			while (sc.hasNextLine()) {
+				rv.add(sc.nextLine());
+			}
 		} catch (FileNotFoundException err) {
 			StrTools.msgBox("Could not find equipList.txt");
 		}
 		return rv;
 	}
 
-	private static Set<String> loadEventEnders() {
+	private Set<String> loadEventEnders() {
 		Set<String> rv = new HashSet<>();
-		File f = getJarLocationFile("endlist.txt");
-		if (!f.exists()) {
-			rv.add("<END"); rv.add("<EVE"); rv.add("<TRA"); rv.add("<PSH"); rv.add("<POP");
-			try (java.io.PrintWriter pw = new java.io.PrintWriter(f)) {
-				pw.println("<END"); pw.println("<EVE"); pw.println("<TRA"); pw.println("<PSH"); pw.println("<POP");
-			} catch (IOException ignored) {}
-			return rv;
+		File configDir = new File(dataDir, ".miserysmagica");
+		File endFile = new File(configDir, "endlist.txt");
+		configDir.mkdirs();
+		if (!endFile.exists()) {
+			String defaultResource = exeDat.getType() == GameInfo.MOD_TYPE.MOD_CS_PLUS_2026
+					? "/ca/noxid/lab/rsrc/default_csplus_endlist.txt"
+					: "/ca/noxid/lab/rsrc/default_endlist.txt";
+
+			try (InputStream in = getClass().getResourceAsStream(defaultResource)) {
+				if (in != null) {
+					Files.copy(in, endFile.toPath());
+				}
+			} catch (IOException err) {
+				err.printStackTrace();
+			}
 		}
-		try (Scanner sc = new Scanner(f)) {
+		try (Scanner sc = new Scanner(endFile)) {
 			while (sc.hasNextLine()) {
 				String line = sc.nextLine().trim();
-				if (!line.isEmpty()) rv.add(line);
+				if (!line.isEmpty()) {
+					rv.add(line);
+				}
 			}
-		} catch (IOException ignored) {}
+		} catch (IOException err) {
+			err.printStackTrace();
+		}
 		return rv;
 	}
 
@@ -1955,7 +2105,7 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 					String cmd = line.substring(i, i + 4);
 					hasCmd = true;
 					if (knownCmds.contains(cmd)) {
-						if (eventEnders.contains(cmd)) ended = true;
+						if (exeDat.getEventEnders().contains(cmd)) ended = true;
 					} else if (unknownCmd == null) {
 						unknownCmd = cmd;
 					}
@@ -2143,7 +2293,9 @@ public class TscPane extends JTextPane implements ActionListener, Changeable {
 				int selection = src.getSelectedIndex();
 				if (selection != -1) {
 					TscCommand selCom;
-					if (commandInf != null && commandInf.size() != 0) {
+					if (commandInf != null
+							&& selection >= 0
+							&& selection < commandInf.size()) {
 						selCom = commandInf.elementAt(selection);
 					} else {
 						return;

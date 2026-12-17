@@ -59,7 +59,7 @@ public class NpcTblEditor extends JDialog implements ActionListener {
 	private JTextField spriteBottom = new JTextField();
 
 	//flags
-	private JCheckBox[] flagCheckArray = new JCheckBox[EntityData.flagNames.length];
+	private JCheckBox[] flagCheckArray = new JCheckBox[16];
 
 	//stats
 	private JTextField hpField = new JTextField(6);
@@ -83,13 +83,15 @@ public class NpcTblEditor extends JDialog implements ActionListener {
 	private JTextField gridHeightField = new JTextField(8);
 	private static final Preferences prefs = Preferences.userNodeForPackage(NpcTblEditor.class);
 
-	public NpcTblEditor(Frame aFrame) {
+	public NpcTblEditor(Frame aFrame, String[] flagNames) {
 		super(aFrame);
+		this.flagNames = flagNames;
 		this.parentApp = (EditorApp) aFrame;
 		if (ResourceManager.cursor != null)
 			this.setCursor(ResourceManager.cursor);
 		this.setDefaultCloseOperation(HIDE_ON_CLOSE);
 		this.addComponents();
+		installPreviewDocumentListeners();
 		this.setTitle(Messages.getString("NpcTblEditor.49")); //$NON-NLS-1$
 		this.setModal(true);
 	}
@@ -324,7 +326,6 @@ public class NpcTblEditor extends JDialog implements ActionListener {
 		this.pack();
 		this.setMinimumSize(this.getSize());
 	}
-
 
 	private JPanel buildMainEditorPane() {
 		JPanel retVal = new JPanel();
@@ -664,6 +665,8 @@ public class NpcTblEditor extends JDialog implements ActionListener {
 		return retVal;
 	}
 
+	private final String[] flagNames;
+
 	private JPanel buildFlagsPane() {
 		JPanel retVal = new JPanel();
 		retVal.setBorder(BorderFactory.createTitledBorder(Messages.getString("NpcTblEditor.64"))); //$NON-NLS-1$
@@ -673,7 +676,7 @@ public class NpcTblEditor extends JDialog implements ActionListener {
 		c.gridy = 0;
 		c.anchor = GridBagConstraints.WEST;
 		for (int i = 0; i < flagCheckArray.length; i++) {
-			flagCheckArray[i] = new JCheckBox(EntityData.flagNames[i]);
+			flagCheckArray[i] = new JCheckBox(flagNames[i]);
 			flagCheckArray[i].addActionListener(this);
 			retVal.add(flagCheckArray[i], c);
 			c.gridx++;
@@ -699,19 +702,19 @@ public class NpcTblEditor extends JDialog implements ActionListener {
 		exeData = inf;
 
 		sizeList.removeAllItems();
-		for (String s : GameInfo.NpcSizeNames) {
+		for (String s : inf.NpcSizeNames) {
 			sizeList.addItem(s);
 		}
 		hurtList.removeAllItems();
-		for (String s : GameInfo.sfxNames) {
+		for (String s : inf.sfxNames) {
 			hurtList.addItem(s);
 		}
 		deathList.removeAllItems();
-		for (String s : GameInfo.sfxNames) {
+		for (String s : inf.sfxNames) {
 			deathList.addItem(s);
 		}
 		tilesetList.removeAllItems();
-		for (String s : GameInfo.NpcSurfaceNames) {
+		for (String s : inf.NpcSurfaceNames) {
 			tilesetList.addItem(s);
 		}
 
@@ -831,6 +834,44 @@ public class NpcTblEditor extends JDialog implements ActionListener {
 
 		isPopulating = false;
 		updatePreview();
+	}
+
+	private void installPreviewDocumentListeners() {
+		JTextField[] previewFields = {
+				hitboxL,
+				hitboxU,
+				hitboxR,
+				hitboxD,
+				spriteOffX,
+				spriteOffY,
+				widthField,
+				spriteLeft,
+				spriteTop,
+				spriteRight,
+				spriteBottom
+		};
+		DocumentListener listener = new DocumentListener() {
+			@Override
+			public void insertUpdate(DocumentEvent e) {
+				refresh();
+			}
+			@Override
+			public void removeUpdate(DocumentEvent e) {
+				refresh();
+			}
+			@Override
+			public void changedUpdate(DocumentEvent e) {
+				refresh();
+			}
+			private void refresh() {
+				if (!isPopulating) {
+					updatePreview();
+				}
+			}
+		};
+		for (JTextField field : previewFields) {
+			field.getDocument().addDocumentListener(listener);
+		}
 	}
 
 	private void updatePreview() {

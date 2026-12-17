@@ -16,6 +16,8 @@ public class EntitySettingsPanel extends JPanel implements ActionListener {
 
     private Set<PxeEntry> entityList;
 
+    private String[] flagNames;
+
     private static final int[] FLAG_ORDER = {
          5, // Shootable
          1, // Not Affected By Tile44
@@ -37,17 +39,28 @@ public class EntitySettingsPanel extends JPanel implements ActionListener {
 
     private static final int COLUMNS = 4;
 
-    public EntitySettingsPanel(ResourceManager iMan) {
-        super(new GridBagLayout());
-        setOpaque(false);
+    public void setFlagNames(String[] flagNames) {
+        this.flagNames = flagNames;
 
+        for (int i = 0; i < flagArray.length; i++) {
+            flagArray[i].setText(flagNames[i]);
+        }
+
+        listChanged();
+        revalidate();
+        repaint();
+    }
+
+    public EntitySettingsPanel(ResourceManager iMan, String[] flagNames) {
+        super(new GridBagLayout());
+        this.flagNames = flagNames;
+        setOpaque(false);
         flagArray = new JCheckBox[16];
         for (int i = 0; i < flagArray.length; i++) {
-            flagArray[i] = new JCheckBox(EntityData.flagNames[i]);
+            flagArray[i] = new JCheckBox(this.flagNames[i]);
             flagArray[i].addActionListener(this);
             flagArray[i].setOpaque(false);
         }
-
         GridBagConstraints c = new GridBagConstraints();
         c.anchor = GridBagConstraints.WEST;
         c.insets = new Insets(1, 2, 1, 4);
@@ -58,7 +71,6 @@ public class EntitySettingsPanel extends JPanel implements ActionListener {
             c.gridy = slot / COLUMNS;
             this.add(flagArray[FLAG_ORDER[slot]], c);
         }
-
         setAllEnabled(false);
     }
 
@@ -87,7 +99,7 @@ public class EntitySettingsPanel extends JPanel implements ActionListener {
             int flags = entityList.iterator().next().getFlags();
             for (int i = 0; i < flagArray.length; i++) {
                 flagArray[i].setSelected((flags & (1 << i)) != 0);
-                flagArray[i].setText(EntityData.flagNames[i]);
+                flagArray[i].setText(flagNames[i]);
                 flagArray[i].setEnabled(true);
             }
         } else {
@@ -100,10 +112,10 @@ public class EntitySettingsPanel extends JPanel implements ActionListener {
             for (int i = 0; i < flagArray.length; i++) {
                 if (flagsCount[i] == 0) {
                     flagArray[i].setSelected(false);
-                    flagArray[i].setText(EntityData.flagNames[i]);
+                    flagArray[i].setText(flagNames[i]);
                 } else {
                     flagArray[i].setSelected(true);
-                    flagArray[i].setText(EntityData.flagNames[i] + "*" + flagsCount[i]);
+                    flagArray[i].setText(flagNames[i] + "*" + flagsCount[i]);
                 }
                 flagArray[i].setEnabled(true);
             }
