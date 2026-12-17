@@ -3,6 +3,11 @@ name: Package JRE Releases
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      tag_name:
+        description: 'Existing release tag to build JREs for (e.g., v2.0.0-prereleaseA)'
+        required: true
 
 permissions:
   contents: write
@@ -50,19 +55,26 @@ jobs:
           distribution: 'temurin'
           java-version: '17'
 
-      - name: Download Magica.jar from Release
-        env:
-          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-        run: |
-          mkdir input
-          gh release download "${{ github.event.release.tag_name }}" --pattern "Magica.jar" --dir input
-
-      - name: Extract numeric version from tag
-        id: version
+      - name: Resolve Release Tag
+        id: tag
         shell: bash
         run: |
-          CLEAN_VER=$(echo "${{ github.event.release.tag_name }}" | sed -E 's/^v//; s/-.*//')
+          TAG="${{ github.event.inputs.tag_name || github.event.release.tag_name }}"
+          CLEAN_VER=$(echo "$TAG" | sed -E 's/^v//; s/-.*//')
+          echo "release_tag=$TAG" >> $GITHUB_OUTPUT
           echo "app_version=$CLEAN_VER" >> $GITHUB_OUTPUT
+
+      - name: Download release zip and extract Magica.jar
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        shell: bash
+        run: |
+          mkdir -p temp_zip input
+          gh release download "${{ steps.tag.outputs.release_tag }}" --pattern "miserys-magica-*.zip" --dir temp_zip
+          unzip temp_zip/*.zip -d temp_zip/extracted
+          JAR_PATH=$(find temp_zip/extracted -name "Magica.jar" | head -n 1)
+          cp "$JAR_PATH" input/Magica.jar
+          echo "EXTRACT_ROOT=$(dirname "$JAR_PATH")" >> $GITHUB_ENV
 
       - name: Run jpackage
         run: |
@@ -73,31 +85,43 @@ jobs:
             --main-jar Magica.jar \
             --main-class ca.noxid.lab.EditorApp \
             --icon "${{ matrix.icon }}" \
-            --app-version "${{ steps.version.outputs.app_version }}"
+            --app-version "${{ steps.tag.outputs.app_version }}"
 
-      - name: Copy data folder if present in repo
+      - name: Copy themes, hacks, and docs into bundle
         shell: bash
         run: |
-          if [ -d "data" ]; then
-            cp -r data "dist/Miserys Magica/"
+          if [[ "${{ matrix.os_name }}" == macOS-* ]]; then
+            TARGET="dist/Miserys Magica.app/Contents/MacOS"
+            cp -f "$EXTRACT_ROOT/README.md" "$EXTRACT_ROOT/License.txt" "dist/" 2>/dev/null || true
+          else
+            TARGET="dist/Miserys Magica"
           fi
+          for item in themes hacks tsc_list_tsc+.txt README.md License.txt; do
+            if [ -e "$EXTRACT_ROOT/$item" ]; then
+              cp -r "$EXTRACT_ROOT/$item" "$TARGET/"
+            fi
+          done
 
       - name: Archive Windows / macOS bundle
         if: matrix.ext == 'zip'
         shell: bash
         run: |
           cd dist
-          zip -r "../Miserys-Magica-${{ github.event.release.tag_name }}-${{ matrix.os_name }}-JRE.zip" "Miserys Magica"
+          if [[ "${{ matrix.os_name }}" == macOS-* ]]; then
+            zip -r "../Miserys-Magica-${{ steps.tag.outputs.release_tag }}-${{ matrix.os_name }}-JRE.zip" "Miserys Magica.app" README.md License.txt
+          else
+            zip -r "../Miserys-Magica-${{ steps.tag.outputs.release_tag }}-${{ matrix.os_name }}-JRE.zip" "Miserys Magica"
+          fi
 
       - name: Archive Linux bundle
         if: matrix.ext == 'tar.gz'
         shell: bash
         run: |
           cd dist
-          tar -czvf "../Miserys-Magica-${{ github.event.release.tag_name }}-${{ matrix.os_name }}-JRE.tar.gz" "Miserys Magica"
+          tar -czvf "../Miserys-Magica-${{ steps.tag.outputs.release_tag }}-${{ matrix.os_name }}-JRE.tar.gz" "Miserys Magica"
 
       - name: Upload JRE bundle to Release
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
-          gh release upload "${{ github.event.release.tag_name }}" Miserys-Magica-${{ github.event.release.tag_name }}-${{ matrix.os_name }}-JRE.${{ matrix.ext }} --clobber
+          gh release upload "${{ steps.tag.outputs.release_tag }}" Miserys-Magica-${{ steps.tag.outputs.release_tag }}-${{ matrix.os_name }}-JRE.${{ matrix.ext }} --clobber
