@@ -64,17 +64,25 @@ jobs:
           echo "release_tag=$TAG" >> $GITHUB_OUTPUT
           echo "app_version=$CLEAN_VER" >> $GITHUB_OUTPUT
 
-      - name: Download release zip and extract Magica.jar
+      - name: Download release zip and extract files
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         shell: bash
         run: |
-          mkdir -p temp_zip input
+          mkdir -p temp_zip input launchers
           gh release download "${{ steps.tag.outputs.release_tag }}" --pattern "miserys-magica-*.zip" --dir temp_zip
           unzip temp_zip/*.zip -d temp_zip/extracted
           JAR_PATH=$(find temp_zip/extracted -name "Magica.jar" | head -n 1)
           cp "$JAR_PATH" input/Magica.jar
           echo "EXTRACT_ROOT=$(dirname "$JAR_PATH")" >> $GITHUB_ENV
+
+      - name: Create launcher property files
+        shell: bash
+        run: |
+          printf 'arguments="MODE=0" "BITMAPMODE=0"\njava-options=-Dsun.java2d.d3d=false\n' > launchers/classic.properties
+          printf 'arguments="MODE=0" "BITMAPMODE=1"\njava-options=-Dsun.java2d.d3d=false\n' > launchers/classic_png.properties
+          printf 'arguments="MODE=1" "BITMAPMODE=0"\njava-options=-Dsun.java2d.d3d=false\n' > launchers/layers.properties
+          printf 'arguments="MODE=1" "BITMAPMODE=1"\njava-options=-Dsun.java2d.d3d=false\n' > launchers/layers_png.properties
 
       - name: Run jpackage
         run: |
@@ -85,9 +93,13 @@ jobs:
             --main-jar Magica.jar \
             --main-class ca.noxid.lab.EditorApp \
             --icon "${{ matrix.icon }}" \
-            --app-version "${{ steps.tag.outputs.app_version }}"
+            --app-version "${{ steps.tag.outputs.app_version }}" \
+            --add-launcher "Launch Classic=launchers/classic.properties" \
+            --add-launcher "Launch Classic PNG=launchers/classic_png.properties" \
+            --add-launcher "Launch Layers=launchers/layers.properties" \
+            --add-launcher "Launch Layers PNG=launchers/layers_png.properties"
 
-      - name: Copy themes, hacks, and docs into bundle
+      - name: Copy all extra files and folders from release zip
         shell: bash
         run: |
           if [[ "${{ matrix.os_name }}" == macOS-* ]]; then
@@ -96,9 +108,10 @@ jobs:
           else
             TARGET="dist/Miserys Magica"
           fi
-          for item in themes hacks tsc_list_tsc+.txt README.md License.txt; do
-            if [ -e "$EXTRACT_ROOT/$item" ]; then
-              cp -r "$EXTRACT_ROOT/$item" "$TARGET/"
+          for item in "$EXTRACT_ROOT"/*; do
+            BASE=$(basename "$item")
+            if [ "$BASE" != "Magica.jar" ]; then
+              cp -r "$item" "$TARGET/"
             fi
           done
 
