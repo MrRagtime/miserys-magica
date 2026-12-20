@@ -71,6 +71,14 @@ units of the editor.
   - **ca.noxid.lab.tile**
     - Classes used by the Tile view, including the tileset pane and linemode behaviour.
 
+### Non-Stable, Preview Releases
+Can be found here: https://github.com/MrRagtime/miserys-magica/releases
+
+## Dependencies
+Java 17
+
+Discord Desktop App for Rich Presences [Optional]
+
 # Compiling
 
 Requires: Java 17, discord-rpc, Gson, Jackson Databind, Jackson Core, Jackson Annotations, SLF4J API Module, & SLF4J Simple Provider.
