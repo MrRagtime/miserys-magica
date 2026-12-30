@@ -1,6 +1,9 @@
 # Misery's Magica
 A Cave Story Level Editor built off of Sam & K’s [Dog Studio](https://github.com/SamanthaKcles/dog-studio).
 
+<img src="/src/ca/noxid/lab/rsrc/default/AppIcon.png">
+- https://thesubspaceteam.github.io/miserys-magica.html
+
 # Purpose  
 I wanted Dog Studio to truly be a, "everything editor"... So I made this.
 
@@ -10,9 +13,9 @@ Here is a list of the new features in this editor:
 ### General
 
 - **Discord RPC**  
-  - Showcase your love for this Editor!! - RPC was coded by [KiwifruitDev](https://github.com/KiwifruitDev). Thank you.
+  - Showcase your love for this Editor!! Off by default. - RPC was coded by [KiwifruitDev](https://github.com/KiwifruitDev). Thank you.
 - **Cave Story+ 2026 Support**  
-  - Now you can finally use Misery's Magica instead of the [Booster's Lab Fork](https://github.com/Clownacy/boosters-lab-csplus-2026).
+  - Now you can finally use Misery's Magica with its Dog Studio features, instead of the [Booster's Lab Fork](https://github.com/Clownacy/boosters-lab-csplus-2026).
 - **Message Previews**
   - Its a little buggy though but it works!! The colors can even be changed per theme. (Thank you [Clay Hanson](https://discord.com/users/198173335866048513), oh and hello [CE2](https://cavestorymultiplayer.com/modding/?changes=1&p=0)!)
 - **No more forced changes to the EXE**
@@ -20,9 +23,11 @@ Here is a list of the new features in this editor:
 - **Download Hacks from the [FreewareHacks](https://github.com/CaveStoryModdingCommunity/FreewareHacks) Git**
   - No hacks are shipped as well. So to get hacks, you must go to `Hackinator` and hit `[Download/Update]` and then click `Download`. Another [SDE](https://gitlab.com/jakzie2/csdataeditor) Parity. Thank you [Jakzie](<https://discord.com/users/423873159893090315>)!
 - **Other Engines too!!**
-  - doukutsu-rs, Cave Story+ 2011/2012, & nxengine-evo / nxengine.  These require loading a `stage.tbl`!
+  - doukutsu-rs, Cave Story+ 2011/2012, & nxengine-evo / nxengine.  These require loading a `stage.tbl` or by loading them via Folder!
 - **Auto-save**  
-  - With choices between off, 2 minutes, 5 minutes, & 15 minutes...
+  - With choices between off, 2 minutes, 5 minutes, & 15 minutes... Off by default.
+- **Load Folder**
+  - Uses a default stage table stored inside the editor with 1 for CS+26 and Freeware/other. You can export it too to make changes or else any changes made to the Stage Tables won't save.
 - **Animating GIF Support for Themes**
   - Nice!
 - **Crash Handler**
