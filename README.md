@@ -1,7 +1,8 @@
 # Misery's Magica
 A Cave Story Level Editor built off of Sam & K’s [Dog Studio](https://github.com/SamanthaKcles/dog-studio).
 
-<img src="/src/ca/noxid/lab/rsrc/default/AppIcon.png">
+<img src="/src/ca/noxid/lab/rsrc/default/AppIcon.png" style="width: 128px; height: auto; image-rendering: pixelated;">
+
 - https://thesubspaceteam.github.io/miserys-magica.html
 
 # Purpose  
