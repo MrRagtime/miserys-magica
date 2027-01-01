@@ -28,13 +28,15 @@ Here is a list of the new features in this editor:
 - **Auto-save**  
   - With choices between off, 2 minutes, 5 minutes, & 15 minutes... Off by default.
 - **Load Folder**
-  - Uses a default stage table stored inside the editor with 1 for CS+26 and Freeware/other. You can export it too to make changes or else any changes made to the Stage Tables won't save.
+  - Very useful for loading CSE2 mods.
+- Stage Table Fallbacks
+  - Stage.tbl>CaveStory+.exe>*.exe>mrmap.bin>csmap.bin>Uses a default stage table stored inside the editor with 1 for CS+26 and Freeware/other. You can export it too to make changes or else any changes made to the Stage Tables won't save.
 - **Animating GIF Support for Themes**
   - Nice!
 - **Crash Handler**
   - Now it just pops up the error. Crash logs are stored in "`editor/crash/(timestamp).log`"
-- **`entitylist.txt` now stored in your mod(s)**
-  - Go to "`yourmod/data/.dogstudio/entitylist.txt`".
+- **All info/list txts like `entitylist.txt`, are now stored in your project(s)**
+  - Go to "`yourmod/data/.dogstudio/*.txt`".
 - **Misc Changes**  
   - `musiclist.txt` includes CS+26 and Legacy (2011/2012) tracks.
   - `endlist.txt` now has <POP, & <PSH.
