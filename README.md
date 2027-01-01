@@ -77,8 +77,8 @@ units of the editor.
   - **ca.noxid.lab.tile**
     - Classes used by the Tile view, including the tileset pane and linemode behaviour.
 
-### Non-Stable, Preview Releases
-Can be found here: https://github.com/MrRagtime/miserys-magica/releases
+### Non-Stable, Pre-Releases
+Can be found here: https://github.com/MrRagtime/miserys-magica/releases Sometimes a full release is the latest version of the editor. 
 
 ## Dependencies
 Java 17
