@@ -58,61 +58,63 @@ public class BlIniDialog extends JDialog {
 		encodingField.setText(config.getEncoding());
 		imageExtensionField.setText(config.getImageExtension());
 
-		JPanel pane = new BgPanel(bg);
-		pane.setBorder(BorderFactory.createEmptyBorder(4, 4, 4, 4));
-		pane.setLayout(new GridLayout(0, 2));
+		JPanel projectConfigPanel = new BgPanel(bg);
+		projectConfigPanel.setBorder(
+				BorderFactory.createEmptyBorder(12, 12, 12, 12)
+		);
+		projectConfigPanel.setLayout(new GridLayout(0, 2));
 
-		pane.add(new JLabel("Line Resolution"));
-		pane.add(lineResField);
+		projectConfigPanel.add(new JLabel("Line Resolution"));
+		projectConfigPanel.add(lineResField);
 		lineResField.setToolTipText("Used for the MR/RIP engine. Disregard if you are not GIR.");
 		lineResField.setColumns(13);
 
-		pane.add(new JLabel("Entity Resolution"));
-		pane.add(entityResField);
+		projectConfigPanel.add(new JLabel("Entity Resolution"));
+		projectConfigPanel.add(entityResField);
 		entityResField
 				.setToolTipText("Size, in map pixels, that each unit of an entity's location represents. Default 16.");
 
-		pane.add(new JLabel("Tile size"));
-		pane.add(tileSizeField);
+		projectConfigPanel.add(new JLabel("Tile size"));
+		projectConfigPanel.add(tileSizeField);
 		tileSizeField.setToolTipText("Size in pixels of each map tile. Default 16.");
 
-		pane.add(new JLabel("Tileset Width"));
-		pane.add(tileWidthField);
+		projectConfigPanel.add(new JLabel("Tileset Width"));
+		projectConfigPanel.add(tileWidthField);
 		tileWidthField.setToolTipText(
 				"The number of tiles per row in your tileset. Set to 0 and BL will calculate it for each tileset.");
 
-		pane.add(new JLabel("Map minimum width"));
-		pane.add(mapMinXField);
+		projectConfigPanel.add(new JLabel("Map minimum width"));
+		projectConfigPanel.add(mapMinXField);
 		mapMinXField.setToolTipText("The smallest map width (in tiles) BL will allow you to make.");
 
-		pane.add(new JLabel("Map minimum height"));
-		pane.add(mapMinYField);
+		projectConfigPanel.add(new JLabel("Map minimum height"));
+		projectConfigPanel.add(mapMinYField);
 		mapMinYField.setToolTipText("The smallest map height (in tiles) BL will allow you to make.");
 
 		JLabel checkLabel = new JLabel("Use ScriptSource files");
 		scriptSourceField.setToolTipText(
 				"Preserve comments, macros, etc in TSC files. Uncheck if you often use other TSC editors.");
-		pane.add(checkLabel);
-		pane.add(scriptSourceField);
+		projectConfigPanel.add(checkLabel);
+		projectConfigPanel.add(scriptSourceField);
 
-		pane.add(new JLabel("Tileset Prefix"));
-		pane.add(tilesetPrefixField);
+		projectConfigPanel.add(new JLabel("Tileset Prefix"));
+		projectConfigPanel.add(tilesetPrefixField);
 		tilesetPrefixField.setToolTipText("Used to find map tilesets.");
 
-		pane.add(new JLabel("NPC Spritesheet Prefix"));
-		pane.add(npcPrefixField);
+		projectConfigPanel.add(new JLabel("NPC Spritesheet Prefix"));
+		projectConfigPanel.add(npcPrefixField);
 		npcPrefixField.setToolTipText("Used to find NPC spritesheets.");
 
-		pane.add(new JLabel("Background Prefix"));
-		pane.add(bgPrefixField);
+		projectConfigPanel.add(new JLabel("Background Prefix"));
+		projectConfigPanel.add(bgPrefixField);
 		bgPrefixField.setToolTipText("Used to find map background images.");
 
-		pane.add(new JLabel("Character Encoding"));
-		pane.add(encodingField);
+		projectConfigPanel.add(new JLabel("Character Encoding"));
+		projectConfigPanel.add(encodingField);
 		encodingField.setToolTipText("May need to be changed for foreign language mods.");
 
-		pane.add(new JLabel("Image Format"));
-		pane.add(imageExtensionField);
+		projectConfigPanel.add(new JLabel("Image Format"));
+		projectConfigPanel.add(imageExtensionField);
 		imageExtensionField.setToolTipText("Used to load images. Does not affect the game itself.");
 
 		JButton b = new JButton(new AbstractAction() {
@@ -168,7 +170,7 @@ public class BlIniDialog extends JDialog {
 
 		});
 		b.setText("Save");
-		pane.add(b);
+		projectConfigPanel.add(b);
 
 
 		b = new JButton(new AbstractAction() {
@@ -182,7 +184,7 @@ public class BlIniDialog extends JDialog {
 
 		});
 		b.setText("Cancel");
-		pane.add(b);
+		projectConfigPanel.add(b);
 		b = new JButton(new AbstractAction() {
 			private static final long serialVersionUID = 1L;
 
@@ -210,12 +212,65 @@ public class BlIniDialog extends JDialog {
 				}
 			}
 		});
-
 		b.setText("Remove Configuration");
-		pane.add(b);
+		projectConfigPanel.add(b);
 
-		//pane.setPreferredSize(new Dimension(400, 400));
-		this.setContentPane(pane);
+		// Project Configuration
+		String[] categories = {
+				"Project Config",
+				"TSC Commands",
+				"End Commands",
+				"Music List",
+				"SFX List",
+				"Equip List",
+				"Map Bosses",
+				"Background Types"
+		};
+
+		JList<String> categoryList = new JList<>(categories);
+		categoryList.setSelectionMode(ListSelectionModel.SINGLE_SELECTION);
+		categoryList.setSelectedIndex(0);
+		JPanel navigationPanel = new JPanel(new BorderLayout());
+		navigationPanel.setBorder(
+				BorderFactory.createEmptyBorder(8, 8, 8, 8)
+		);
+		navigationPanel.add(
+				new JScrollPane(categoryList),
+				BorderLayout.CENTER
+		);
+		navigationPanel.setPreferredSize(new Dimension(155, 400));
+
+		// Main Page
+		CardLayout cardLayout = new CardLayout();
+		JPanel contentPanel = new JPanel(cardLayout);
+		contentPanel.add(
+				new JScrollPane(projectConfigPanel),
+				"Project Config"
+		);
+
+		// Temporary Pages
+		for (int i = 1; i < categories.length; i++) {
+			JPanel placeholder = new JPanel(new GridBagLayout());
+			JLabel message = new JLabel(
+					categories[i] + " will be available here."
+			);
+			placeholder.add(message);
+			contentPanel.add(placeholder, categories[i]);
+		}
+		categoryList.addListSelectionListener(e -> {
+			if (!e.getValueIsAdjusting()) {
+				String selected = categoryList.getSelectedValue();
+				if (selected != null) {
+					cardLayout.show(contentPanel, selected);
+				}
+			}
+		});
+
+		JPanel mainPanel = new JPanel(new BorderLayout());
+		mainPanel.add(navigationPanel, BorderLayout.WEST);
+		mainPanel.add(contentPanel, BorderLayout.CENTER);
+
+		this.setContentPane(mainPanel);
 		this.pack();
 		this.setLocationRelativeTo(app);
 		this.setVisible(true);
